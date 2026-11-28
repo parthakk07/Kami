@@ -1,14 +1,15 @@
 """Headless UI check and screenshots. Run with the server up:
     .venv/bin/python tests/screenshot.py [base_url]
-Writes shot-home.png, shot-pdf.png, shot-blog.png (1280 wide) and shot-*-narrow.png (390 wide).
+Writes docs/screenshots/shot-home.png, shot-pdf.png, shot-blog.png (1280 wide) and shot-*-narrow.png (390 wide).
 """
 import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8765"
-OUT = Path(__file__).resolve().parent.parent
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8770"
+OUT = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
+OUT.mkdir(parents=True, exist_ok=True)
 BLOG = "https://lilianweng.github.io/posts/2023-06-23-agent/"
 
 

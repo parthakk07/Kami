@@ -1,7 +1,21 @@
-.venv/
-data/
+# secrets
 .env
+.env.*
+!.env.example
+
+# environments and caches
+.venv/
 __pycache__/
 *.pyc
-server.log
 .pytest_cache/
+
+# runtime output
+data/
+server.log
+*.log
+nohup.out
+
+# editor and OS
+.vscode/
+.idea/
+.DS_Store
