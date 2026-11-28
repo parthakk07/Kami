@@ -9,7 +9,7 @@ import pymupdf
 import pytest
 
 from pipeline import analyze
-from pipeline.llm import OpenAICompatLLM
+from pipeline.llm import FallbackLLM, LLMError, OpenAICompatLLM
 from pipeline.mock_llm import MockLLM
 from pipeline.parse import parse_image, parse_pdf
 from pipeline.schemas import ClaimsOut
@@ -105,6 +105,45 @@ def test_openai_compatible_provider(doc):
     out = asyncio.run(analyze.call_validated(llm, analyze.render("claims", text="..."), "claims", {}, ClaimsOut))
     srv.shutdown()
     assert out.claims[0].id == "C1"
+
+
+class _StubLLM:
+    name = "openrouter"
+    is_mock = False
+
+    def __init__(self, model, reply):
+        self.model = model
+        self._reply = reply
+        self.calls = 0
+
+    async def complete(self, prompt, kind, ctx):
+        self.calls += 1
+        if isinstance(self._reply, Exception):
+            raise self._reply
+        return self._reply
+
+
+def test_fallback_skips_paid_after_never_purchased():
+    paid = _StubLLM("google/gemini-2.5-flash", LLMError(
+        'openrouter HTTP 402: {"error":{"message":"Insufficient credits. This account never purchased credits."}}'))
+    paid2 = _StubLLM("openai/gpt-4o-mini", LLMError("openrouter HTTP 500: should not be called"))
+    free = _StubLLM("openrouter/free", '{"ok": true}')
+    llm = FallbackLLM([paid, paid2, free])
+    out = asyncio.run(llm.complete("x", "claims", {}))
+    assert out == '{"ok": true}'
+    assert paid.calls == 1 and paid2.calls == 0 and free.calls == 1
+    assert llm.model == "openrouter/free"
+
+
+def test_fallback_skips_empty_then_sticky():
+    empty = _StubLLM("openrouter/free", LLMError("openrouter empty response from openrouter/free"))
+    good = _StubLLM("baidu/ernie-5.5-flash-preview:free", '{"ok": true}')
+    llm = FallbackLLM([empty, good])
+    out = asyncio.run(llm.complete("x", "claims", {}))
+    assert out == '{"ok": true}' and empty.calls == 1 and good.calls == 1
+    assert llm._clients[0] is good
+    asyncio.run(llm.complete("y", "claims", {}))
+    assert good.calls == 2 and empty.calls == 1
 
 
 def test_image_input(tmp_path):

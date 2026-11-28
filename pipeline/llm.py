@@ -5,7 +5,8 @@ If LLM_PROVIDER is unset, the first provider whose API key env var is present is
 otherwise the app falls back to the offline mock (heuristic) analyzer.
 LLM_MODEL overrides the default model of the chosen provider. LLM_BASE_URL overrides the
 endpoint for any OpenAI-compatible provider (e.g. a local Ollama or vLLM server).
-On OpenRouter, a 402/429 on one model tries cheaper models on the same key.
+On OpenRouter, a 402/429/401/404 on one model tries cheaper models on the same key,
+then free models. A 402 "never purchased credits" skips remaining paid ids.
 """
 from __future__ import annotations
 
@@ -35,6 +36,21 @@ OPENROUTER_FALLBACK = [
     "openai/gpt-4o-mini",
     "meta-llama/llama-3.3-70b-instruct",
 ]
+# Free-tier keys 402 every paid id ("never purchased credits"). openrouter/free
+# routes to whatever :free model is currently up.
+OPENROUTER_FREE = [
+    "baidu/ernie-5.5-flash-preview:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "openrouter/free",
+]
+
+
+def _is_free_model(model: str) -> bool:
+    return model.endswith(":free") or model == "openrouter/free"
+
+
+def _never_purchased_credits(msg: str) -> bool:
+    return "never purchased credits" in msg.lower()
 
 SYSTEM = (
     "You are a careful research assistant. You always answer with a single valid JSON object and nothing else. "
@@ -87,7 +103,10 @@ class OpenAICompatLLM(BaseLLM):
                                    headers=self._headers())
         if r.status_code >= 400:
             raise LLMError(f"{self.name} HTTP {r.status_code}: {r.text[:300]}")
-        return r.json()["choices"][0]["message"]["content"] or ""
+        content = (r.json()["choices"][0]["message"].get("content") or "")
+        if not str(content).strip() or "{" not in content:
+            raise LLMError(f"{self.name} empty response from {self.model}")
+        return content
 
     def _headers(self) -> dict:
         h = {"Authorization": f"Bearer {self._key}"}
@@ -116,23 +135,29 @@ class FallbackLLM(BaseLLM):
     """Try models in order; skip a model that is out of credits or rate-limited."""
 
     def __init__(self, clients: Sequence[BaseLLM]):
-        self._clients = clients
+        self._clients = list(clients)
         self.name = clients[0].name
         self.model = clients[0].model
         self.is_mock = False
 
     async def complete(self, prompt: str, kind: str, ctx: dict) -> str:
         last: LLMError | None = None
+        skip_paid = False
         for c in self._clients:
+            if skip_paid and not _is_free_model(c.model):
+                continue
             try:
                 out = await c.complete(prompt, kind, ctx)
                 self.name, self.model = c.name, c.model
+                self._clients = [c, *[x for x in self._clients if x is not c]]
                 return out
             except LLMError as e:
                 last = e
                 msg = str(e)
-                if any(code in msg for code in (" HTTP 402", " HTTP 429", " HTTP 401", " HTTP 404")):
+                if any(s in msg for s in (" HTTP 402", " HTTP 429", " HTTP 401", " HTTP 404", "empty response")):
                     log.warning("skip %s/%s: %s", c.name, c.model, msg[:160])
+                    if _never_purchased_credits(msg):
+                        skip_paid = True
                     continue
                 raise
         raise last or LLMError("no LLM available")
@@ -141,7 +166,7 @@ class FallbackLLM(BaseLLM):
 def _openrouter_models(primary: str) -> list[str]:
     extra = [m.strip() for m in os.environ.get("LLM_MODELS", "").split(",") if m.strip()]
     out, seen = [], set()
-    for m in [primary, *extra, *OPENROUTER_FALLBACK]:
+    for m in [primary, *extra, *OPENROUTER_FALLBACK, *OPENROUTER_FREE]:
         if m not in seen:
             seen.add(m)
             out.append(m)
