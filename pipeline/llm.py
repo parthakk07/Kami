@@ -45,6 +45,9 @@ OPENROUTER_FREE = [
 ]
 
 
+FREE_MAX_TOKENS = 6000
+
+
 def _is_free_model(model: str) -> bool:
     return model.endswith(":free") or model == "openrouter/free"
 
@@ -92,7 +95,10 @@ class OpenAICompatLLM(BaseLLM):
     async def complete(self, prompt: str, kind: str, ctx: dict) -> str:
         # OpenRouter credits are reserved against max_tokens. Unset = model max
         # (often 65536), which 402s a cheap key even when the JSON reply is small.
-        max_tokens = int(os.environ.get("LLM_MAX_TOKENS") or 1024)
+        # Free models cost nothing to reserve, and reasoning models spend part of the budget
+        # thinking, so they get a larger cap or the JSON comes back cut off mid-object.
+        default = FREE_MAX_TOKENS if _is_free_model(self.model) else 1024
+        max_tokens = int(os.environ.get("LLM_MAX_TOKENS") or default)
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
@@ -103,9 +109,12 @@ class OpenAICompatLLM(BaseLLM):
                                    headers=self._headers())
         if r.status_code >= 400:
             raise LLMError(f"{self.name} HTTP {r.status_code}: {r.text[:300]}")
-        content = (r.json()["choices"][0]["message"].get("content") or "")
+        choice = r.json()["choices"][0]
+        content = (choice["message"].get("content") or "")
         if not str(content).strip() or "{" not in content:
             raise LLMError(f"{self.name} empty response from {self.model}")
+        if choice.get("finish_reason") == "length" and not content.rstrip().endswith("}"):
+            raise LLMError(f"{self.name} truncated response from {self.model} (max_tokens={max_tokens})")
         return content
 
     def _headers(self) -> dict:
@@ -154,7 +163,7 @@ class FallbackLLM(BaseLLM):
             except LLMError as e:
                 last = e
                 msg = str(e)
-                if any(s in msg for s in (" HTTP 402", " HTTP 429", " HTTP 401", " HTTP 404", "empty response")):
+                if any(s in msg for s in (" HTTP 402", " HTTP 429", " HTTP 401", " HTTP 404", "empty response", "truncated response")):
                     log.warning("skip %s/%s: %s", c.name, c.model, msg[:160])
                     if _never_purchased_credits(msg):
                         skip_paid = True

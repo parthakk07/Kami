@@ -166,3 +166,12 @@ def test_ocr_respace_glued_headings():
     # CamelCase names in body text and figure labels stay intact
     assert _respace_ocr("MatMul", vocab) == "MatMul"
     assert _respace_ocr("LayerNorm(x + Sublayer(x))", vocab) == "LayerNorm(x + Sublayer(x))"
+
+
+def test_fallback_skips_truncated_reply():
+    cut = _StubLLM("openrouter/free", LLMError("openrouter truncated response from openrouter/free (max_tokens=6000)"))
+    good = _StubLLM("baidu/ernie-5.5-flash-preview:free", '{"ok": true}')
+    llm = FallbackLLM([cut, good])
+    assert asyncio.run(llm.complete("x", "claims", {})) == '{"ok": true}'
+    assert cut.calls == 1 and good.calls == 1
+
