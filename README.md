@@ -1,59 +1,85 @@
 # Kami
 
-Give it a research paper or a long article and it shows you the text itself with the important parts highlighted. Inputs:
+Kami is a reading aid for research papers and long articles. Give it a paper or a blog post and you get
+the same text back with the parts that matter marked: the paper's main claims, the sentences its argument
+leans on, the dense passages (with a plain-language restatement), and the definitions of new terms. Every
+section also gets a label (study, read, skim or skip) and a difficulty, so you know where to spend time
+before you start.
 
-- a PDF link, an arXiv link (`/abs/`, `/pdf/`, `/html/` or a bare id such as `1706.03762`; the PDF is always fetched), or an OpenReview forum link
-- a blog post or article URL (personal blogs, Substack, docs pages, Paul Graham style essays); the main article text is extracted and shown in a clean reading view
-- an uploaded PDF, a photo or screenshot of a page, or a saved `.html` file (drag and drop, "choose a file", or paste an image)
+It runs locally as a small FastAPI app. The analysis uses whichever LLM provider you configure, and it
+still works end to end with no key through a built-in offline demo analyzer.
 
-What gets marked:
+![The reader: highlights drawn on the paper, a note on hover, and the reading plan on the right](docs/screenshots/reader.png)
 
-| Color | Meaning | Note on hover |
-| --- | --- | --- |
-| Amber | Key claims of the paper | The claim in plain English, plus what evidence backs it |
-| Yellow | Important sentences in a section | Why it matters |
-| Violet | Complex arguments | The same idea restated simply |
-| Teal | Definitions of new terms | Short definition |
-| Section labels | STUDY / READ / SKIM / SKIP next to each heading, with difficulty D1 to D5 | Why, prerequisites, signals |
+<p>
+  <img src="docs/screenshots/home.png" alt="Home page" width="62%">
+  <img src="docs/screenshots/mobile.png" alt="The reader on a phone, with a note open as a bottom sheet" width="30%">
+</p>
 
-PDFs and images are shown as page images with the highlights drawn on top. Web articles are shown as text in a reading column with the highlights as `<mark>` spans and the section labels next to each heading.
+## What you can give it
 
-Hover a highlight to see its note, click to pin it. The legend chips toggle each highlight type. The side panel (button "Reading plan") holds the ranked reading plan with self-check questions per section, the list of main claims (click to jump), and the prerequisites to learn first.
+- A PDF link, an arXiv link (`/abs/`, `/pdf/`, `/html/`, or a bare id such as `1706.03762`), or an
+  OpenReview forum link. The PDF is always fetched.
+- A blog post or article URL. The main text is extracted and shown in a clean reading column.
+- An uploaded PDF, a photo or screenshot of a page (OCR), or a saved `.html` file. Drag and drop, use
+  "choose a file", or paste an image.
 
-## The interface
+## Highlight key
 
-- Home: one box for a link, a drop area that also opens a file picker, three examples (the bundled Attention paper works offline; the arXiv and blog examples need internet), a key to the highlight colors, and a "Recently read" list from the local cache.
-- Reader: the wordmark and "New paper" go back home and reset state; the browser back button works too. The legend bar toggles each highlight type. The side panel has the reading plan, the main claims (click to jump) and prerequisites; under 1100px wide it becomes a drawer opened with "Reading plan".
-- Fonts are bundled in `static/fonts` (Newsreader for reading, IBM Plex Sans for the interface, IBM Plex Mono for code; all SIL OFL), so nothing loads from a CDN.
+| Color | Type | What it marks | Note shown on hover or tap |
+| --- | --- | --- | --- |
+| Amber, underlined | Key claim | The 3 to 5 contributions or results the paper argues for | The claim in plain English, and what kind of evidence backs it |
+| Yellow | Important | The one sentence that carries a section's central idea, design decision or result | Why it matters |
+| Violet, underlined | Complex | A sentence a student is likely to misread: dense reasoning, a non-obvious "why", or a formula sentence | What it means, in simpler words |
+| Teal, underlined | Definition | The sentence where a new term is introduced | A short definition |
+| Labels by headings | Study / Read / Skim / Skip | The reading plan bucket and difficulty (1 to 5) for each section | Why it is in that bucket, and its prerequisites |
+
+The legend chips above the reader turn each type on or off. Click a highlight to pin its note; on a phone
+a tapped note opens as a bottom sheet. The side panel (a drawer under 1100px) holds the reading plan, the
+list of main claims (click one to jump to it) and the prerequisites to learn first. Download exports the
+paper as a PDF with the highlights burned in, or the notes as Markdown or plain text. Dark and light
+themes follow the system setting and can be switched in the top bar.
+
+Kami aims to mark little. Each section gets a highlight budget scaled to its length (1 to 4 items), no
+more than 40% of a section is ever highlighted, and overlapping or repeated points are removed, so the
+marks stay meaningful.
 
 ## How it works
 
 ```
-input (URL / PDF / image / web page)
-  -> app.py       arXiv and OpenReview links are rewritten to their PDF; other links are fetched
-                  with a browser User-Agent; a page that declares citation_pdf_url gets its PDF
-  -> parse.py     PyMuPDF text with exact word boxes (PDF) or RapidOCR boxes (image),
-                  heading detection, sections, line-end hyphen joining
-  -> article.py   web pages: trafilatura (readability-lxml as fallback) extracts the main article,
-                  keeps headings, paragraphs, lists, quotes and code; headings become sections;
-                  long essays with no headings are cut into parts of about 900 words
-  -> signals.py   cheap per-section stats: equation lines, new terms, citations
-  -> analyze.py   LLM pass 1: main claims (abstract + intro + conclusion), each with a verbatim quote
-                  LLM pass 2: one call per section -> supports_claims, difficulty 1-5,
-                  key_points, complex_arguments (+ plain restatement), definitions,
-                  prerequisites, self_check
-                  LLM pass 3: reading plan, every section bucketed study / read / skim / skip
-  -> spans.py     every quote is matched back to exact token ranges (exact, then anchored, then
-                  fuzzy match) and turned into per-line rectangles in page coordinates
-  -> JSON         pages, sections, claims, plan, highlights[{type, note, quote, rects[]}]
-                  (web articles: blocks[] and tokens[] instead of pages, highlights carry token ranges)
-frontend          renders each page as an image and draws the rectangles on top, or renders the
-                  article text and wraps highlighted token ranges in <mark>
+ link / PDF / image / web page
+            |
+   app.py   fetch: arXiv and OpenReview links become PDF links, pages that declare a PDF get it
+            |
+   parse.py      PDFs: PyMuPDF words with exact boxes      article.py   web pages: trafilatura
+   (or OCR)      images: RapidOCR boxes                                  (readability as fallback)
+            \    heading detection -> sections            /  headings -> sections
+             +------------------ one document model -----+
+            |    words, tokens, sections
+   signals.py    per-section stats: equation lines, new terms, citations, length
+            |
+   analyze.py    LLM 1  main claims, from abstract, intro and conclusion
+                 LLM 2  one call per section: key points, complex arguments, definitions,
+                        difficulty, prerequisites, self-check questions (within the section budget)
+                 LLM 3  reading plan: every section bucketed study / read / skim / skip
+            |
+   spans.py      each quote is matched back to the exact words in the document
+                 (exact, separator-free, ellipsis pieces, anchored, then fuzzy)
+            |
+   analyze.py    selection: trim or drop overlaps, drop near-duplicates, cap each section,
+                 check that definitions contain their term, reject loose matches
+            |
+   JSON  ->  static/   pages as images with rectangles on top, or article text with <mark> spans
 ```
 
-Every LLM answer is validated with Pydantic (`pipeline/schemas.py`). A bad answer is retried once with the validation error attached; if a section still fails, that section is marked and the rest of the paper continues. Results are cached per file hash (for web pages, per extracted article text) and provider/model under `data/<sha256[:16]>/`.
+Every LLM answer is validated with Pydantic (`pipeline/schemas.py`). A malformed answer is retried once
+with the validation error attached. If a section still fails, it is reported in a banner and the rest of
+the paper carries on. If the reading-plan call fails, sections are bucketed from their own analysis
+(claims backed, difficulty) and the panel says so.
 
-Web page errors are reported plainly: HTTP 401/402/403 is explained as a paywall, sign-in or bot block; a page with under 120 words of article text (paywall teaser, JavaScript-only app) is rejected with a suggestion to use the PDF or save the page as PDF.
+Results are cached on disk per document (file hash, or extracted article text for web pages) and per
+provider and model under `data/<id>/`, so reopening a paper is instant and costs nothing. The home page
+lists recent documents from this cache.
 
 ## Setup
 
@@ -61,17 +87,20 @@ Web page errors are reported plainly: HTTP 401/402/403 is explained as a paywall
 cd paper-highlighter
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env        # then put ONE API key in .env
-./run.sh                    # http://localhost:8765
+cp .env.example .env     # then add one provider key, see below
+./run.sh 8770            # http://127.0.0.1:8770  (default port 8765)
 ```
 
-No system packages are needed. OCR uses RapidOCR (ONNX models ship in the pip package), so there is no Tesseract install.
+No system packages are needed. OCR uses RapidOCR, whose ONNX models ship in the pip package. The fonts
+(Newsreader, IBM Plex Sans and Mono, all SIL OFL) are bundled in `static/fonts`, so nothing loads from a
+CDN.
 
-## LLM provider
+## Providers and `.env`
 
-Set one key. The provider is picked automatically from the first key found, or forced with `LLM_PROVIDER`.
+`run.sh` loads `.env`. Set one key; the provider is picked from the first key found, or forced with
+`LLM_PROVIDER`. `.env` is git-ignored; only `.env.example` is committed.
 
-| LLM_PROVIDER | Key env var | Default model (override with LLM_MODEL) |
+| LLM_PROVIDER | Key variable | Default model (override with `LLM_MODEL`) |
 | --- | --- | --- |
 | openai | OPENAI_API_KEY | gpt-4.1-mini |
 | anthropic | ANTHROPIC_API_KEY | claude-haiku-4-5 |
@@ -81,64 +110,118 @@ Set one key. The provider is picked automatically from the first key found, or f
 | openrouter | OPENROUTER_API_KEY | google/gemini-2.5-flash |
 | mock | none | offline heuristic demo |
 
-`LLM_BASE_URL` points any OpenAI-compatible provider at another server, for example a local Ollama (`LLM_PROVIDER=openai`, `OPENAI_API_KEY=ollama`, `LLM_BASE_URL=http://localhost:11434/v1`, `LLM_MODEL=qwen2.5:7b`).
+Other settings:
 
-With no key the app still works end to end using the built-in mock analyzer (`pipeline/mock_llm.py`). It quotes real sentences picked by keyword and math-density heuristics, so highlights render correctly, but the notes are placeholders marked "Demo note". The UI shows a banner in this mode. `GET /api/config` reports which provider is active (never the key itself).
+- `LLM_BASE_URL` points any OpenAI-compatible provider at another server, for example a local Ollama
+  (`LLM_PROVIDER=openai`, `OPENAI_API_KEY=ollama`, `LLM_BASE_URL=http://localhost:11434/v1`,
+  `LLM_MODEL=qwen2.5:7b`).
+- `LLM_MAX_TOKENS` caps each reply. The default is 1024 for paid models (OpenRouter reserves credit
+  against it) and 6000 for free models, which are often reasoning models that need room to think.
+- On OpenRouter, a model that is out of credits, rate limited or returns an empty or cut-off reply is
+  skipped for the next one: `LLM_MODELS` (comma-separated), then a built-in list of cheap models, then
+  free models. A key that has never bought credits skips straight to the free models. Free models are
+  limited to about 50 requests a day per key, which is roughly two papers.
+- Provider errors are shown as one plain sentence (rate limit, no credits, rejected key) rather than the
+  raw response.
 
-A typical paper is about 20 to 30 LLM calls (1 claims + 1 per section + 1 plan), run 4 at a time.
+With no key the app runs the offline demo analyzer (`pipeline/mock_llm.py`). It picks real sentences by
+keyword and math-density heuristics, so highlights render correctly, but the notes are placeholders and
+the UI says so. `GET /api/config` reports the active provider, never the key.
+
+A typical paper takes 20 to 30 LLM calls (1 for claims, 1 per section, 1 for the plan), 4 at a time.
+
+## Running and tests
+
+```bash
+./run.sh 8770                                   # start the server
+.venv/bin/pytest -q                             # 36 tests, no network and no API key needed
+.venv/bin/python tests/screenshot.py            # UI check with the server running (see below)
+```
+
+The pytest suite covers PDF and image parsing (including OCR headings), quote matching, highlight
+selection (overlap, duplicates, density cap, definition checks), the pipeline with the mock analyzer,
+retries and provider fallback, web article extraction and paywall rejection, link rewriting, and the HTTP
+API end to end.
+
+`tests/screenshot.py` drives a headless Chrome (system Chrome, or run
+`.venv/bin/python -m playwright install chromium` once) through the home page, the reader, a hover note,
+dark mode, an article, the loading and error states, and a 390px phone layout with the drawer. It only
+opens documents already in the cache, so it makes no LLM calls. It fails on page errors or if the legend
+controls overlap. Images go to `.shots/`.
+
+### Measuring highlight quality
+
+`tools/eval_highlights.py` runs the full pipeline on a paper and prints metrics: highlight count by type,
+quote match rate, spans dropped in selection, overlapping and near-duplicate pairs, share of the body
+highlighted, and failed sections. Every LLM reply is cached in `.eval_cache/` keyed by the exact prompt,
+so re-running costs nothing unless a prompt changes, and `--offline` never calls the provider.
+
+```bash
+set -a; . ./.env; set +a
+.venv/bin/python tools/eval_highlights.py --label after            # samples/attention.pdf by default
+.venv/bin/python tools/eval_highlights.py --label after --offline  # replay from the cache only
+```
+
+On the bundled Attention paper, with the same free model before and after the current prompts and
+selection rules:
+
+| Metric | Before | After |
+| --- | --- | --- |
+| Highlights | 99 | 44 |
+| Share of body text highlighted | 51% | 24% |
+| Highlights per 1,000 words | 22.6 | 10.0 |
+| Quote match rate | 100% | 100% |
+| Matched quotes dropped as overlaps | 19 | 0 |
+| Spans longer than 45 words | 1 | 0 |
 
 ## API
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | /api/analyze | form field `url` (PDF, arXiv, or web page) or `file` (PDF, image, .html), optional `force=true` to ignore cache. Returns `{doc_id, kind}` |
-| POST | /api/sample/attention | analyze the bundled sample paper (`samples/attention.pdf`) |
-| GET | /api/recent | recently analyzed documents from the cache (title, kind, time) |
-| GET | /api/status/{doc_id} | `{status: running/done/error, stage, progress}` |
+| POST | /api/analyze | form field `url` (PDF, arXiv or web page) or `file` (PDF, image, .html); `force=true` ignores the cache. Returns `{doc_id, kind}` |
+| POST | /api/sample/attention | analyze the bundled sample paper |
+| GET | /api/recent | recently analyzed documents from the cache |
+| GET | /api/status/{doc_id} | `{status: running / done / error, stage, progress}` |
 | GET | /api/doc/{doc_id} | the full analysis JSON |
-| GET | /api/doc/{doc_id}/page/{n}.png | rendered page image (PDF and image input only) |
+| GET | /api/doc/{doc_id}/page/{n}.png | a rendered page image (PDF and image input) |
+| GET | /api/doc/{doc_id}/export?fmt=pdf\|md\|txt | highlighted PDF, or the notes as Markdown or text |
 | GET | /api/config | active provider and which key names are present |
 
-The reader also accepts `/?url=<link>` to start immediately and `/?doc=<doc_id>` to reopen a result. You can drag and drop or paste a file anywhere on the page.
+The page also accepts `/?url=<link>` to start right away and `/?doc=<doc_id>` to reopen a result.
 
-## Tests
-
-```bash
-.venv/bin/pytest -q tests          # 23 tests, no network: parsing, spans, pipeline, retry, provider HTTP,
-                                   # image OCR, web article extraction, paywall rejection, arXiv link
-                                   # rewriting, fetch via a local HTTP server, the HTTP API end to end
-.venv/bin/python -m playwright install chromium   # or use a system Chrome, see tests/screenshot.py
-.venv/bin/python tests/screenshot.py               # with the server running: clicks through home, the
-                                   # sample PDF, Home, a blog URL and the plan; writes shot-home.png,
-                                   # shot-pdf.png, shot-blog.png and 390px wide shot-*-narrow.png
-                                   # (the blog step needs internet)
-```
-
-## Files
+## Project layout
 
 ```
-app.py                 FastAPI app: input handling, jobs, cache, page rendering, static files
-pipeline/parse.py      PDF and image parsing into words, tokens, sections
-pipeline/article.py    web article extraction and conversion to the same document model
+app.py                 FastAPI app: input handling, jobs, cache, page rendering, export, static files
+pipeline/parse.py      PDF and image parsing into words, tokens and sections
+pipeline/article.py    web article extraction into the same document model
 pipeline/signals.py    per-section signals
-pipeline/llm.py        pluggable provider client
+pipeline/analyze.py    the pipeline, section budgets and highlight selection
+pipeline/spans.py      quote to word range to page rectangle matching
+pipeline/llm.py        provider clients, OpenRouter fallback, readable errors
 pipeline/mock_llm.py   offline analyzer used when no key is set
-pipeline/analyze.py    the pipeline and highlight mapping
-pipeline/spans.py      quote to text span to rectangle matching
-pipeline/schemas.py    Pydantic models for LLM output
-prompts/*.txt          the three prompts
-static/                index.html, app.js, style.css, favicon.svg, fonts/
-samples/attention.pdf  the sample paper behind the home page example
-tests/                 pytest suite, HTML fixtures, screenshot script, sample paper
+pipeline/schemas.py    Pydantic models for every LLM answer
+pipeline/export.py     highlighted PDF, Markdown and text export
+prompts/               claims, section and plan prompts
+static/                index.html, app.js, style.css, fonts
+samples/attention.pdf  the paper behind the home page example
+tests/                 pytest suite, fixtures, screenshot script
+tools/                 highlight quality evaluation
+docs/screenshots/      images used in this README
 ```
 
-## Known limitations
+## Limitations
 
-- Scanned PDFs without a text layer are rejected; upload page images instead (OCR handles one image at a time).
-- Heading detection relies on bold or larger numbered headings. Papers with unusual layouts may come out as fewer, larger sections; the analysis still works, the plan is just coarser.
-- Footnotes and page footers are intentionally excluded from analysis.
-- Text inside figures and most math is not highlighted; equations are counted as a signal only.
-- Highlights on PDFs are drawn over page images, so PDF text in the reader is not selectable (article text is).
-- Some sites refuse automated requests outright (Medium returns HTTP 403 to this server, and sites behind Cloudflare challenges or hard paywalls do the same). Save the page as PDF and upload it instead.
-- Pages that build their content with JavaScript have no text in the HTML and are rejected. Images, figures and tables inside articles are dropped or flattened to text rows.
-- Jobs live in memory; if the server restarts mid-analysis, resubmit (finished results stay cached on disk).
+- Scanned PDFs with no text layer are rejected; upload page images instead. OCR reads one image at a
+  time.
+- Heading detection relies on bold or larger numbered headings. Unusual layouts can come out as fewer,
+  larger sections; the analysis still works, the plan is just coarser.
+- Footnotes and page footers are left out of the analysis on purpose. Text inside figures and most math
+  is not highlighted; equations only count as a signal.
+- On PDFs the highlights are drawn over page images, so text in the reader is not selectable (article
+  text is).
+- Highlight quality depends on the model. Small free models follow the quote rules less reliably; quotes
+  that cannot be matched to the text are dropped rather than guessed.
+- Some sites refuse automated requests (Medium, Cloudflare challenges, hard paywalls), and pages built
+  entirely with JavaScript have no text to extract. Save the page as PDF and upload it.
+- Jobs live in memory. If the server restarts mid-analysis, submit again; finished results stay cached.
