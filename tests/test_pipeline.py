@@ -250,3 +250,18 @@ def test_section_density_cap(doc):
     hs, _, _ = analyze._highlights(doc, idx, [], analyses)
     covered = sum(h["token_range"][1] - h["token_range"][0] for h in hs)
     assert hs and covered <= analyze.MAX_SECTION_SHARE * (s.end - s.start)
+
+
+def test_fallback_plan_item_uses_section_analysis():
+    hard = analyze.fallback_plan_item("S3", {"difficulty": 4, "supports_claims": ["C1"], "difficulty_reason": "x"})
+    easy = analyze.fallback_plan_item("S4", {"difficulty": 2, "supports_claims": [], "difficulty_reason": "x"})
+    assert hard["bucket"] == "study" and "C1" in hard["why"]
+    assert easy["bucket"] == "skim" and "2 of 5" in easy["why"]
+
+
+def test_friendly_error_messages():
+    from pipeline.llm import friendly_error
+
+    assert "daily limit" in friendly_error('openrouter HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day."}}')
+    assert "out of credits" in friendly_error('openrouter HTTP 402: {"error":{"message":"Insufficient credits"}}')
+    assert "rejected" in friendly_error("openai HTTP 401: bad key")

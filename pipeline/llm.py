@@ -65,6 +65,25 @@ class LLMError(RuntimeError):
     pass
 
 
+def friendly_error(msg: str) -> str:
+    """Turn a raw provider error into one sentence a reader can act on."""
+    low = msg.lower()
+    if "free-models-per-day" in low:
+        return ("The model provider's free daily limit for this key is used up. Try again tomorrow, "
+                "or add credits or another provider key in .env.")
+    if " http 429" in low:
+        return "The model provider is rate limiting this key. Wait a minute and try again."
+    if " http 402" in low or "credits" in low:
+        return "The API key is out of credits. Add credits, or set another provider key in .env."
+    if " http 401" in low or " http 403" in low:
+        return "The API key was rejected. Check the key in .env and restart the server."
+    if "truncated" in low or "empty response" in low or "invalid json" in low:
+        return "The model did not return a usable answer. Try again, or pick another model with LLM_MODEL."
+    if "no llm available" in low:
+        return "No model could be reached. Check the provider settings in .env."
+    return msg[:240]
+
+
 def extract_json(text: str):
     text = text.strip()
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)

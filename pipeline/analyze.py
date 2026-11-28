@@ -171,6 +171,21 @@ def _highlights(doc: Document, idx: SpanIndex, claims_list: list, analyses: dict
     return highlights, unmatched, len(cand)
 
 
+def fallback_plan_item(section_id: str, a: dict) -> dict:
+    """Place a section the plan model did not rank, from its own analysis."""
+    d = a.get("difficulty") or 1
+    claims = a.get("supports_claims") or []
+    if a.get("difficulty_reason") == "analysis failed":
+        return {"section_id": section_id, "bucket": "skim", "why": "This section could not be analyzed."}
+    if claims:
+        bucket = "study" if d >= 4 else "read"
+        why = f"Backs {', '.join(claims)}; difficulty {d} of 5."
+    else:
+        bucket = "skim"
+        why = f"Supporting detail; difficulty {d} of 5."
+    return {"section_id": section_id, "bucket": bucket, "why": why}
+
+
 def _term_in(term: str, text: str) -> bool:
     t = norm(term)
     if not t:
@@ -285,15 +300,20 @@ async def run(doc: Document, llm: BaseLLM, progress: Progress | None = None, lev
                                      {"sections": plan_input, "level": level}, ReadingPlan)).model_dump()
     except Exception as e:
         errors.append(f"plan: {e}")
-        plan = {"summary": "", "order": [], "prerequisites": []}
+        plan = {"summary": "", "order": [], "prerequisites": [], "fallback": True}
     valid = {s.id for s in analyzable}
     plan["order"] = [o for o in plan["order"] if o["section_id"] in valid]
     seen = {o["section_id"] for o in plan["order"]}
     for s in analyzable:
         if s.id not in seen:
-            a = analyses[s.id]
-            plan["order"].append({"section_id": s.id, "bucket": "read" if a["supports_claims"] else "skim",
-                                  "why": "Not ranked by the model; placed by default."})
+            plan["order"].append(fallback_plan_item(s.id, analyses[s.id]))
+    if plan.get("fallback") and not plan["prerequisites"]:
+        pre: list[str] = []
+        for s in analyzable:
+            for x in analyses[s.id]["prerequisites"]:
+                if x.lower() not in {p.lower() for p in pre}:
+                    pre.append(x)
+        plan["prerequisites"] = pre[:8]
 
     await emit("Mapping highlights onto the paper", 0.95, partial=False)
     return pack(doc, llm, idx, signals, claims_list, analyses, plan, errors, len(analyzable), partial=False)

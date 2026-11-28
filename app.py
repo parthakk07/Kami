@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from pipeline import analyze
-from pipeline.llm import LLMError, get_llm, provider_status
+from pipeline.llm import LLMError, friendly_error, get_llm, provider_status
 from pipeline.article import ArticleError, build_document, extract_article
 from pipeline.parse import parse_image, parse_pdf
 from pipeline import export as ex
@@ -278,7 +278,10 @@ async def _process(doc_id: str, data: bytes, kind: str, source: str, force: bool
         meta.update(title=result.get("title") or source, n_highlights=len(result["highlights"]), analyzed_at=time.time())
         meta_p.write_text(json.dumps(meta))
         job.update(status="done", stage="Done", progress=1.0, ready=True)
-    except (LLMError, RuntimeError, HTTPException) as e:
+    except LLMError as e:
+        log.exception("job %s failed", doc_id)
+        job.update(status="error", error=friendly_error(str(e)))
+    except (RuntimeError, HTTPException) as e:
         log.exception("job %s failed", doc_id)
         job.update(status="error", error=str(getattr(e, "detail", e)))
     except Exception as e:  # pragma: no cover

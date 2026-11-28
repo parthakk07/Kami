@@ -65,3 +65,4 @@ class ReadingPlan(BaseModel):
     summary: str = ""
     order: list[PlanItem]
     prerequisites: list[str] = Field(default_factory=list)
+    fallback: bool = False  # True when the plan model failed and sections were placed from their analyses
