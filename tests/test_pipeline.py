@@ -154,3 +154,15 @@ def test_image_input(tmp_path):
     assert any("Encoder and Decoder" in s.title for s in d.sections)
     r = asyncio.run(analyze.run(d, MockLLM()))
     assert r["highlights"] and r["pages"][0]["width"] == pdf[2].rect.width * 2
+
+
+def test_ocr_respace_glued_headings():
+    from pipeline.parse import _respace_ocr
+
+    vocab = {"encoder", "decoder", "stacks", "and", "attention", "scaled", "head"}
+    assert _respace_ocr("3.1EncoderandDecoderStacks", vocab) == "3.1 Encoder and Decoder Stacks"
+    assert _respace_ocr("3.2.2Multi-HeadAttention", vocab) == "3.2.2 Multi-Head Attention"
+    assert _respace_ocr("Encoder:The encoder is", vocab) == "Encoder: The encoder is"
+    # CamelCase names in body text and figure labels stay intact
+    assert _respace_ocr("MatMul", vocab) == "MatMul"
+    assert _respace_ocr("LayerNorm(x + Sublayer(x))", vocab) == "LayerNorm(x + Sublayer(x))"

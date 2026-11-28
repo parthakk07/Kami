@@ -299,6 +299,8 @@ def parse_image(data: bytes) -> Document:
         ys = [p[1] for p in box]
         items.append(((min(xs), min(ys), max(xs), max(ys)), text))
     items = _ocr_reading_order(items, w)
+    vocab = _ocr_vocab(t for _, t in items)
+    items = [(b, _respace_ocr(t, vocab)) for b, t in items]
     heights = [b[3] - b[1] for b, _ in items] or [10]
     body_h = statistics.median(heights)
     headings = []
@@ -327,6 +329,44 @@ def parse_image(data: bytes) -> Document:
     if not doc.title:
         doc.title = doc.text(0, min(12, len(doc.tokens)))
     return doc
+
+
+_OCR_HEADING = re.compile(r"^\d+(?:\.\d+){0,3}\.?\s*[A-Z]")
+_GLUE_WORDS = ("and", "of", "the", "for", "with", "from", "to", "in", "on", "by")
+
+
+def _ocr_vocab(texts) -> set[str]:
+    """Words seen standalone on the page, used to check glued-word splits."""
+    vocab: set[str] = set()
+    for t in texts:
+        for wd in re.findall(r"[A-Za-z]{3,}", t):
+            vocab.add(wd.lower())
+    return vocab
+
+
+def _respace_ocr(text: str, vocab: set[str]) -> str:
+    """Put back spaces RapidOCR drops.
+
+    OCR often reads bold heading text without its word gaps ("3.1EncoderandDecoderStacks")
+    and drops the space after a colon in run-in labels ("Encoder:The"). Body text keeps
+    its CamelCase (MatMul, LayerNorm), so word splitting only runs on numbered heading lines.
+    """
+    text = re.sub(r"(?<=[a-z0-9]):(?=[A-Z][a-z])", ": ", text)
+    t = text.strip()
+    if not (_OCR_HEADING.match(t) and len(t) < 80 and not t.endswith(".")):
+        return text
+    t = re.sub(r"^(\d+(?:\.\d+)*\.?)\s*", r"\1 ", t)
+    t = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", t)  # EncoderandDecoder -> Encoderand Decoder
+    out = []
+    for wd in t.split(" "):
+        low = wd.lower()
+        for g in _GLUE_WORDS:
+            head = low[: -len(g)]
+            if low.endswith(g) and len(head) >= 3 and head in vocab and low not in vocab:
+                wd = wd[: len(head)] + " " + wd[len(head):]
+                break
+        out.append(wd)
+    return " ".join(out)
 
 
 def _ocr_reading_order(items, page_w):
