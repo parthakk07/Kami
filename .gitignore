@@ -19,3 +19,6 @@ nohup.out
 .vscode/
 .idea/
 .DS_Store
+
+# local evaluation cache (LLM replies)
+.eval_cache/

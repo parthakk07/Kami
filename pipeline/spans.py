@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 from .parse import Document
 
 _NON = re.compile(r"[^0-9a-z]+")
+ELLIPSIS = re.compile(r"\s*(?:\.\s?\.\s?\.|\u2026)\s*")
 
 
 def norm(t: str) -> str:
@@ -33,6 +34,14 @@ class SpanIndex:
         for k in self.keys:
             self.offsets.append(pos)
             pos += len(k) + 1
+        # the same text with no separators at all: matches across glued words ("thequery"),
+        # split compounds ("self attention" vs "self-attention") and odd line-break joins
+        self.flat = "".join(self.keys)
+        self.flat_offsets = []
+        pos = 0
+        for k in self.keys:
+            self.flat_offsets.append(pos)
+            pos += len(k)
 
     def _key_range(self, start_tok: int, end_tok: int) -> tuple[int, int]:
         import bisect
@@ -52,12 +61,35 @@ class SpanIndex:
         if len(q) < 2:
             return None
         a, b = self._key_range(start_tok, end_tok)
-        hit = self._exact(q, a, b)
-        if hit is None and (a, b) != (0, len(self.keys)):
-            hit = self._exact(q, 0, len(self.keys))  # quote may come from a neighbouring section
-        if hit is not None:
-            return self.key_tok[hit[0]], self.key_tok[hit[1] - 1] + 1, 1.0
+        whole = (0, len(self.keys))
+        for finder in (self._exact, self._flat):
+            hit = finder(q, a, b)
+            if hit is None and (a, b) != whole:
+                hit = finder(q, *whole)  # quote may come from a neighbouring section
+            if hit is not None:
+                return self.key_tok[hit[0]], self.key_tok[hit[1] - 1] + 1, 1.0
+        parts = [p for p in ELLIPSIS.split(quote) if len(p.split()) >= 3]
+        if len(parts) > 1:  # "first part ... last part": match the pieces in order
+            hits = [self.find(p, start_tok, end_tok) for p in parts]
+            if all(hits) and all(h[0] >= g[0] for g, h in zip(hits, hits[1:])):
+                lo, hi = hits[0][0], hits[-1][1]
+                if hi - lo <= 2 * len(q) + 5:
+                    return lo, hi, round(0.9 * min(h[2] for h in hits), 2)
         return self._fuzzy(q, a, b)
+
+    def _flat(self, q: list[str], a: int, b: int) -> tuple[int, int] | None:
+        import bisect
+        needle = "".join(q)
+        if len(needle) < 12:
+            return None
+        lo = self.flat_offsets[a] if a < len(self.flat_offsets) else len(self.flat)
+        hi = self.flat_offsets[b] if b < len(self.flat_offsets) else len(self.flat)
+        idx = self.flat.find(needle, lo, hi)
+        if idx < 0:
+            return None
+        k0 = bisect.bisect_right(self.flat_offsets, idx) - 1
+        k1 = bisect.bisect_right(self.flat_offsets, idx + len(needle) - 1)
+        return k0, k1
 
     def _exact(self, q: list[str], a: int, b: int) -> tuple[int, int] | None:
         needle = " ".join(q)

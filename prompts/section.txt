@@ -1,26 +1,45 @@
-You are helping a student study a research paper. Your answers drive highlights drawn on the paper, so every
-"quote", "original" field must be copied word for word from the SECTION TEXT (one sentence or clause, 8 to 40 words,
-no ellipsis, no paraphrasing). Notes must be short, plain English, and must not use emojis.
+You are helping a student study a research paper. Your answers become highlights drawn on the paper, so
+precision matters more than coverage: a highlight on every sentence is as useless as none.
 
 Paper title: {{title}}
-Main claims of the paper: {{claims}}
+Main claims of the paper (already highlighted, do not repeat them): {{claims}}
 Section title: {{section_title}}
 Section stats: {{n_equations}} equation lines, {{n_new_terms}} newly defined terms, {{n_citations}} citations, {{n_words}} words
 
 SECTION TEXT:
 {{section_text}}
 
+Pick at most {{budget}} highlight items in total for this section, across key_points, complex_arguments
+and definitions together. Fewer is better; use [] for any list with nothing worth flagging.
+
+- key_points: the sentence that carries this section's central idea, design decision or result. Not a
+  transition or setup sentence ("X is used in three ways:"), not background, not a restatement of a main
+  claim above.
+- complex_arguments: a sentence a student is likely to misread: dense reasoning, a non-obvious "why", or a
+  sentence built around a formula. "plain" must explain what it means in simpler words, not just reword it.
+  A sentence that is already easy to read is not a complex argument.
+- definitions: only a term this section introduces or defines. The quote is the sentence that defines it
+  and must contain the term exactly as written. Hyperparameter values, layer counts and bare formulas are
+  not definitions.
+
+Quote rules for every "quote" and "original" field:
+- copied word for word from the SECTION TEXT, one sentence (or one clause of it), 8 to 40 words
+- no ellipsis, no paraphrasing, never running into a figure or table caption
+- each sentence may be used at most once across all three lists
+- prefer prose sentences over ones that are mostly math symbols
+Notes are one short plain-English sentence (under 25 words) that states the point directly; do not open
+with "This sentence" or "This is the section's". No emojis.
+
 Return JSON only, no markdown:
 {
   "supports_claims": ["C1"],
   "difficulty": 3,
   "difficulty_reason": "one sentence",
-  "key_points": [{"quote": "verbatim sentence that matters most", "note": "why it matters, one sentence"}],
-  "complex_arguments": [{"original": "verbatim hard sentence", "plain": "the same idea in simple words"}],
+  "key_points": [{"quote": "verbatim sentence", "note": "why it matters, one sentence"}],
+  "complex_arguments": [{"original": "verbatim hard sentence", "plain": "what it means in simple words"}],
   "definitions": [{"term": "term", "quote": "verbatim sentence that defines it", "plain": "short definition"}],
   "prerequisites": ["concept needed to follow this section"],
   "self_check": ["question to test understanding"]
 }
 Rules: supports_claims lists claim ids this section backs (or []). difficulty is an integer 1 to 5.
-At most 3 key_points, 3 complex_arguments, 3 definitions, 4 prerequisites, 3 self_check questions.
-Use [] when there is nothing worth flagging.
+At most 4 prerequisites and 3 self_check questions.

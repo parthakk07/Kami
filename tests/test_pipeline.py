@@ -175,3 +175,78 @@ def test_fallback_skips_truncated_reply():
     assert asyncio.run(llm.complete("x", "claims", {})) == '{"ok": true}'
     assert cut.calls == 1 and good.calls == 1
 
+
+# --- highlight selection and quote matching -------------------------------------------------
+
+def test_flat_match_handles_glued_and_split_words(doc):
+    from pipeline.spans import SpanIndex
+
+    idx = SpanIndex(doc)
+    # the PDF text has "thequery" glued; the model writes it correctly
+    hit = idx.find("We compute the dot products of the query with all keys, divide each by")
+    assert hit and hit[2] == 1.0
+    # "self attention" written without the hyphen still matches exactly
+    hit = idx.find("Self attention, sometimes called intra attention is an attention mechanism relating different positions")
+    assert hit and hit[2] == 1.0
+
+
+def test_ellipsis_quote_matches_both_parts(doc):
+    from pipeline.spans import SpanIndex
+
+    idx = SpanIndex(doc)
+    hit = idx.find("We propose a new simple network architecture, the Transformer ... dispensing with recurrence and convolutions entirely.")
+    full = idx.find("We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, "
+                    "dispensing with recurrence and convolutions entirely.")
+    assert hit and full and hit[:2] == full[:2]
+
+
+def test_section_budget_scales_with_length():
+    assert analyze.section_budget(30) == 1
+    assert analyze.section_budget(200) == 2
+    assert analyze.section_budget(5000) == 4
+
+
+def test_trim_keeps_free_part_or_drops():
+    assert analyze._trim(0, 30, []) == (0, 30)
+    assert analyze._trim(0, 30, [(0, 3)]) == (3, 30)  # small overlap: trimmed
+    assert analyze._trim(0, 30, [(5, 25)]) is None  # mostly covered: dropped
+
+
+def _sec(doc, word):
+    return next(s for s in doc.sections if word in s.title)
+
+
+def test_highlights_dedupe_overlap_neardup_and_bad_definitions(doc):
+    from pipeline.spans import SpanIndex
+
+    idx = SpanIndex(doc)
+    s = _sec(doc, "Scaled Dot-Product")
+    q = "We compute the dot products of the query with all keys, divide each by"
+    analyses = {s.id: {
+        "key_points": [{"quote": q, "note": "n1"}],
+        "complex_arguments": [{"original": q + " and apply a softmax function", "plain": "p"}],
+        "definitions": [
+            {"term": "Scaled Dot-Product Attention", "quote": 'We call our particular attention "Scaled Dot-Product Attention"', "plain": "d"},
+            {"term": "softmax temperature", "quote": 'We call our particular attention "Scaled Dot-Product Attention"', "plain": "x"},
+        ],
+    }}
+    hs, unmatched, n = analyze._highlights(doc, idx, [], analyses)
+    types = sorted(h["type"] for h in hs)
+    # the key point repeats the complex argument and is dropped; the definition whose term is not
+    # in its quote is dropped; nothing overlaps
+    assert types == ["complex", "definition"]
+    rs = sorted(tuple(h["token_range"]) for h in hs)
+    assert all(b <= c for (a, b), (c, d) in zip(rs, rs[1:]))
+    assert hs[[h["type"] for h in hs].index("definition")]["term"] == "Scaled Dot-Product Attention"
+
+
+def test_section_density_cap(doc):
+    from pipeline.spans import SpanIndex
+
+    idx = SpanIndex(doc)
+    s = _sec(doc, "Hardware")
+    sents = [x.strip() for x in doc.section_text(s).split(". ") if len(x.split()) >= 6]
+    analyses = {s.id: {"key_points": [{"quote": x, "note": "n"} for x in sents], "complex_arguments": [], "definitions": []}}
+    hs, _, _ = analyze._highlights(doc, idx, [], analyses)
+    covered = sum(h["token_range"][1] - h["token_range"][0] for h in hs)
+    assert hs and covered <= analyze.MAX_SECTION_SHARE * (s.end - s.start)

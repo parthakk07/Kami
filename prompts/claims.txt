@@ -1,9 +1,16 @@
-You are reading a research paper. From the text below, list the paper's main claims (at most 5).
+You are reading a research paper. From the text below, list the paper's main claims: 3 to 5 of them,
+fewer if the paper makes fewer.
+
+A claim is a contribution or a result the authors argue for (a new method, a measured improvement, a
+finding). Background facts, motivation and descriptions of prior work are not claims. Each claim must be
+distinct: do not split one result into two claims, and do not restate the same contribution twice.
+
 For each claim give:
 - id: C1, C2, ...
-- claim: one plain-English sentence a second-year student can understand
-- quote: the single sentence from the TEXT that states this claim, copied word for word (no paraphrasing, no ellipsis)
-- evidence_hint: what kind of evidence would support it (theorem, experiment, ablation, benchmark)
+- claim: one plain-English sentence a second-year student can understand, keeping any key number
+- quote: the single sentence from the TEXT that states this claim, copied word for word (no paraphrasing,
+  no ellipsis, no merging of two sentences)
+- evidence_hint: what kind of evidence supports it (theorem, experiment, ablation, benchmark)
 
 Return JSON only, no markdown, no commentary:
 {"claims": [{"id": "C1", "claim": "...", "quote": "...", "evidence_hint": "..."}]}

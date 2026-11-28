@@ -90,6 +90,10 @@ class MockLLM(BaseLLM):
                 defs.append({"term": m.group(1), "quote": s, "plain": "Demo note: this sentence introduces " + m.group(1) + "."})
             if len(defs) >= 2:
                 break
+        budget = int(ctx.get("budget", 6))  # same per-section cap the real prompt states
+        complex_ = complex_[:budget]
+        key = key[:max(0, budget - len(complex_))]
+        defs = defs[:max(0, budget - len(complex_) - len(key))]
         claims = ctx.get("claims_list", [])
         supports = []
         words = set(re.findall(r"[a-z]{6,}", low))

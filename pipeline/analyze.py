@@ -13,7 +13,7 @@ from . import signals as sig
 from .llm import BaseLLM, LLMError, extract_json
 from .parse import Document, Section
 from .schemas import ClaimsOut, ReadingPlan, SectionAnalysis
-from .spans import SpanIndex
+from .spans import SpanIndex, norm
 
 log = logging.getLogger("paper.analyze")
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
@@ -21,6 +21,11 @@ MAX_SECTION_CHARS = 14000
 MIN_SECTION_TOKENS = 40
 CONCURRENCY = 4
 PRIORITY = {"claim": 0, "complex": 1, "key": 2, "definition": 3}
+MAX_SECTION_SHARE = 0.4  # at most this share of a section's words gets highlighted (claims exempt)
+NEAR_DUP = 0.5  # content-word Jaccard above which two quotes count as the same point
+MIN_TRIM_TOKENS = 8
+_STOP = set("a an the of to in on for and or is are be by with as that this it its we our from at which can "
+            "these those has have was were".split())
 
 Progress = Callable[[str, float], Awaitable[None] | None]
 Update = Callable[[dict], Awaitable[None] | None]
@@ -68,6 +73,48 @@ async def _maybe(cb, *args):
             await r
 
 
+def section_budget(n_words: int) -> int:
+    """How many highlights (key + complex + definition) a section of this length can carry."""
+    return max(1, min(4, round(n_words / 90)))
+
+
+def _content_words(text: str) -> set[str]:
+    out = set()
+    for w in text.split():
+        k = norm(w)
+        if len(k) > 2 and k not in _STOP:
+            out.add(k[:-1] if k.endswith("s") and len(k) > 4 else k)
+    return out
+
+
+def _jaccard(a: set, b: set) -> float:
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
+def _trim(a: int, b: int, taken: list[tuple[int, int]]) -> tuple[int, int] | None:
+    """Cut the parts of [a, b) already highlighted; keep the larger free piece if it is still substantial."""
+    free = [(a, b)]
+    for ta, tb in taken:
+        nxt = []
+        for x, y in free:
+            if tb <= x or ta >= y:
+                nxt.append((x, y))
+                continue
+            if ta > x:
+                nxt.append((x, ta))
+            if tb < y:
+                nxt.append((tb, y))
+        free = nxt
+    if not free:
+        return None
+    x, y = max(free, key=lambda r: r[1] - r[0])
+    if (x, y) == (a, b):
+        return a, b
+    if y - x < max(MIN_TRIM_TOKENS, 0.6 * (b - a)):
+        return None
+    return x, y
+
+
 def _highlights(doc: Document, idx: SpanIndex, claims_list: list, analyses: dict) -> tuple[list, list, int]:
     sec_by_id = {s.id: s for s in doc.sections}
     cand = []
@@ -85,6 +132,8 @@ def _highlights(doc: Document, idx: SpanIndex, claims_list: list, analyses: dict
     cand.sort(key=lambda c: PRIORITY[c[0]])
 
     highlights, taken, unmatched = [], [], []
+    kept_words: list[set] = []
+    used: dict[str, int] = {}  # section id -> highlighted tokens (non-claim)
     for typ, sid, quote, label, note, extra in cand:
         s = sec_by_id.get(sid) if sid else None
         hit = idx.find(quote, s.start, s.end) if s else idx.find(quote)
@@ -92,10 +141,27 @@ def _highlights(doc: Document, idx: SpanIndex, claims_list: list, analyses: dict
             unmatched.append({"type": typ, "section_id": sid, "quote": quote})
             continue
         a, b, conf = hit
-        if any(min(b, tb) - max(a, ta) > 0.5 * min(b - a, tb - ta) for ta, tb in taken):
+        n_q = len([w for w in quote.split() if norm(w)])
+        if b - a > 1.6 * n_q + 4:  # a loose fuzzy match ran through figure text or other sentences
+            unmatched.append({"type": typ, "section_id": sid, "quote": quote, "reason": "loose match"})
             continue
-        taken.append((a, b))
+        if typ == "definition" and not _term_in(extra.get("term", ""), doc.text(a, b)):
+            continue  # the quote does not contain the term it claims to define
+        cut = _trim(a, b, taken)
+        if cut is None:
+            continue
+        a, b = cut
+        words = _content_words(doc.text(a, b))
+        if any(_jaccard(words, k) >= NEAR_DUP for k in kept_words):
+            continue  # same point already highlighted elsewhere
         owner = sid or next((x.id for x in doc.sections if x.start <= a < x.end), None)
+        if typ != "claim" and owner in sec_by_id:
+            sec = sec_by_id[owner]
+            if used.get(owner, 0) + (b - a) > MAX_SECTION_SHARE * max(1, sec.end - sec.start):
+                continue
+            used[owner] = used.get(owner, 0) + (b - a)
+        taken.append((a, b))
+        kept_words.append(words)
         highlights.append({
             "id": f"H{len(highlights) + 1}", "type": typ, "section_id": owner, "label": label, "note": note,
             "quote": doc.text(a, b), "match_confidence": conf, "token_range": [a, b],
@@ -103,6 +169,14 @@ def _highlights(doc: Document, idx: SpanIndex, claims_list: list, analyses: dict
         })
     highlights.sort(key=lambda h: h["token_range"][0])
     return highlights, unmatched, len(cand)
+
+
+def _term_in(term: str, text: str) -> bool:
+    t = norm(term)
+    if not t:
+        return True
+    hay = norm(text)
+    return t in hay or (len(t) > 4 and t.rstrip("s") in hay)
 
 
 def _sections_out(doc: Document, idx: SpanIndex, signals: dict, analyses: dict, plan: dict) -> list:
@@ -182,9 +256,11 @@ async def run(doc: Document, llm: BaseLLM, progress: Progress | None = None, lev
         nonlocal done
         text = doc.section_text(s)[:MAX_SECTION_CHARS]
         sg = signals[s.id]
+        budget = section_budget(sg["n_words"])
         prompt = render("section", title=doc.title, claims=claims_brief, section_title=s.title,
-                        section_text=text, **sg)
-        ctx = {"section_text": text, "section_title": s.title, "signals": sg, "claims_list": claims_list}
+                        section_text=text, budget=budget, **sg)
+        ctx = {"section_text": text, "section_title": s.title, "signals": sg, "claims_list": claims_list,
+               "budget": budget}
         async with sem:
             try:
                 a = await call_validated(llm, prompt, "section", ctx, SectionAnalysis)
