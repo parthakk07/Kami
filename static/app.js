@@ -12,6 +12,7 @@ let run = 0;          // bumps on every navigation so stale polls stop
 let lastInput = null; // for "Try again"
 let CONFIG = null;
 let zoom = 1;
+let liveText = "";    // quiet progress shown in the legend while sections are still being analyzed
 const ZOOM_MIN = 0.7;
 const ZOOM_MAX = 2;
 const ZOOM_STEP = 0.1;
@@ -76,11 +77,20 @@ async function submit(input) {
   poll(body.doc_id, my);
 }
 
-function setStage(stage, p) { $("#stage").textContent = stage; $("#barFill").style.width = Math.max(2, Math.round(100 * p)) + "%"; }
+function setStage(stage, p) {
+  const n = Math.round(100 * (p || 0));
+  $("#stage").textContent = n >= 5 && n < 100 ? `${stage}, ${n}%` : stage;
+  $("#barFill").style.width = Math.max(2, n) + "%";
+}
 
 function setLive(s) {
   const live = $("#live");
   if (live) live.classList.add("hidden");
+  liveText = s && s.status !== "done" && s.status !== "error"
+    ? `Analyzing, ${Math.round(100 * (s.progress || 0))}%`
+    : "";
+  const tag = $("#analyzerTag");
+  if (tag) tag.textContent = liveText || (DOC && DOC.mock ? "Demo analyzer, no API key" : "");
 }
 
 function docSig(doc) {
@@ -102,7 +112,7 @@ async function poll(id, my = ++run) {
       return fail(r.status === 404 ? "This document is not on the server any more. Start again from the home page." : (s.detail || "Unknown document."));
     }
     if (s.status === "error") { setLive(null); return fail(s.error || "Analysis failed."); }
-    if (!opened) setStage("Opening the document", s.progress || 0);
+    if (!opened) setStage(s.stage && s.status !== "done" ? s.stage : "Opening the document", s.progress || 0);
     if (s.ready || s.status === "done") {
       const dr = await fetch("/api/doc/" + id);
       if (my !== run) return;
@@ -172,12 +182,19 @@ function paintMeta(doc, nLabels) {
   const counts = {};
   for (const h of doc.highlights || []) counts[h.type] = (counts[h.type] || 0) + 1;
   for (const c of $$(".chip")) $(".n", c).textContent = c.dataset.type === "badge" ? nLabels : counts[c.dataset.type] || 0;
-  $("#analyzerTag").textContent = doc.mock ? "Demo analyzer, no API key" : "";
+  $("#analyzerTag").textContent = liveText || (doc.mock ? "Demo analyzer, no API key" : "");
   const banner = $("#banner");
-  if (doc.mock) {
-    banner.textContent = "Offline demo analyzer. Highlights are picked by simple heuristics and the notes are placeholders. Add an API key in .env for real analysis.";
-    banner.classList.remove("hidden");
-  } else banner.classList.add("hidden");
+  const failed = (doc.errors || []).filter((e) => !/^plan:/.test(e)).length;
+  const total = (doc.stats || {}).sections_total || 0; // older cached results lack this
+  let msg = "";
+  if (doc.mock) msg = "Offline demo analyzer. Highlights are picked by simple heuristics and the notes are placeholders. Add an API key in .env for real analysis.";
+  else if (!doc.partial && failed && total && failed >= total) msg = "No section could be analyzed, usually because the model provider refused the requests. Only the main claims are marked.";
+  else if (!doc.partial && failed) msg = total > failed
+    ? `${failed} of ${total} sections could not be analyzed and have no highlights.`
+    : `${failed} ${failed === 1 ? "section" : "sections"} could not be analyzed and ${failed === 1 ? "has" : "have"} no highlights.`;
+  else if (!doc.partial && !(doc.highlights || []).length) msg = "Nothing in this document stood out enough to highlight.";
+  banner.textContent = msg;
+  banner.classList.toggle("hidden", !msg);
 }
 
 function renderPages(doc, reader) {
@@ -258,7 +275,13 @@ function renderArticle(doc, reader) {
   const a = doc.article || {};
   let host = "";
   try { host = new URL(a.url || doc.source).hostname.replace(/^www\./, ""); } catch (e) { /* not a URL */ }
-  const kicker = [a.site || host, a.author, a.date].filter(Boolean).map(esc).join("<span aria-hidden='true'> &middot; </span>");
+  const seen = new Set();
+  const kicker = [a.site || host, a.author, a.date].filter((x) => {
+    const k = String(x || "").trim().toLowerCase();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).map(esc).join("<span aria-hidden='true'> &middot; </span>");
   let html = `<header class="article-head">${kicker ? `<p class="kicker">${kicker}</p>` : ""}<h1>${esc(doc.title || "Untitled article")}</h1>` +
     (a.url ? `<div class="source"><a class="linkish" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Open the original</a></div>` : "") + `</header>`;
   let n = 0;
@@ -361,6 +384,7 @@ function renderPanel(doc) {
   const sec = Object.fromEntries(doc.sections.map((s) => [s.id, s]));
   const plan = doc.plan || { order: [] };
   let html = plan.summary ? `<p class="summary">${esc(plan.summary)}</p>` : "";
+  if (plan.fallback) html += `<p class="quiet-note">The plan model did not answer, so sections are grouped from their own analysis, in paper order.</p>`;
   const list = (arr) => `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   for (const [b, label] of BUCKETS) {
     const items = plan.order.filter((o) => o.bucket === b && sec[o.section_id]);
@@ -370,7 +394,7 @@ function renderPanel(doc) {
       const s = sec[o.section_id];
       const a = s.analysis || {};
       html += `<div class="sec" data-s="${s.id}" tabindex="0"><div class="t"><span>${esc(s.title)}</span>${a.difficulty ? diffDots(a.difficulty) : ""}</div>` +
-        (o.why ? `<div class="why">${esc(o.why)}</div>` : "") + `<div class="more">` +
+        (o.why && !/^Not ranked by the model/.test(o.why) ? `<div class="why">${esc(o.why)}</div>` : "") + `<div class="more">` +
         (a.difficulty_reason ? `<p>${esc(a.difficulty_reason)}</p>` : "") +
         (a.supports_claims && a.supports_claims.length ? `<b>Supports</b><p>${a.supports_claims.map(esc).join(", ")}</p>` : "") +
         (a.prerequisites && a.prerequisites.length ? `<b>Prerequisites</b>${list(a.prerequisites)}` : "") +

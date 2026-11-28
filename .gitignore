@@ -22,3 +22,4 @@ nohup.out
 
 # local evaluation cache (LLM replies)
 .eval_cache/
+.shots/
