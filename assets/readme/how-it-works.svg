@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="t d"><title id="t">How Kami works</title><desc id="d">A dot travels through six stages, lighting each one: input, parse with PyMuPDF or OCR, signals, LLM passes for claims, sections and the plan, span matching, and the reader.</desc><style>
+  .bg{fill:#f6f4ef;stroke:#e6e2d9}
+  .sheet{fill:#fffdf9;stroke:#e6e2d9}
+  .ink{fill:#1f1d1a}.ink2{fill:#55514a}.ink3{fill:#8b867c}
+  .ln{fill:#d7d2c6}.hd{fill:#8b867c}.rule{stroke:#e6e2d9}
+  .amber{fill:rgba(226,158,30,.34)}.amber-l{fill:#c4860c}
+  .yellow{fill:rgba(246,222,70,.55)}
+  .violet{fill:rgba(132,104,196,.24)}.violet-l{fill:#7a62b5}.violet-s{stroke:#7a62b5}
+  .teal{fill:rgba(34,146,136,.22)}.teal-l{fill:#23877d}
+  .study{fill:#a9482b}.read{fill:#3c6a4e}.skim{fill:#5f7387}.skip{fill:#a8a397}
+  .tagbox{fill:#fffdf9;stroke:#d7d2c6}
+  .card{fill:#fffdf9;stroke:#d7d2c6}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#141210;stroke:#2c2823}
+    .sheet{fill:#1c1a17;stroke:#2c2823}
+    .ink{fill:#ece7df}.ink2{fill:#b7b1a6}.ink3{fill:#8a8378}
+    .ln{fill:#3d3830}.hd{fill:#8a8378}.rule{stroke:#2c2823}
+    .amber{fill:rgba(226,158,30,.42)}.amber-l{fill:#e0a84a}
+    .yellow{fill:rgba(232,206,64,.38)}
+    .violet{fill:rgba(166,140,220,.36)}.violet-l{fill:#b39ae0}.violet-s{stroke:#b39ae0}
+    .teal{fill:rgba(64,176,166,.34)}.teal-l{fill:#5ec4b8}
+    .study{fill:#e08a6c}.read{fill:#7dba90}.skim{fill:#8aa0b5}.skip{fill:#9a948a}
+    .tagbox{fill:#1c1a17;stroke:#3d3830}
+    .card{fill:#24211c;stroke:#3d3830}
+  }
+  @media (prefers-reduced-motion: reduce){ *{animation:none !important} }
+
+  text{font-family:-apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif}
+  .serif{font-family:'Iowan Old Style','Charter','Georgia','Times New Roman',serif}
+  .box{fill:#fffdf9;stroke:#d7d2c6}
+  .on{fill:rgba(226,158,30,.16);stroke:#c4860c}
+  .bar{fill:#c4860c}
+  .trk{stroke:#d7d2c6}
+  .node{fill:#f6f4ef;stroke:#bdb7aa}
+  .dot{fill:#1f1d1a}
+  @media (prefers-color-scheme: dark){
+    .box{fill:#1c1a17;stroke:#3d3830}
+    .on{fill:rgba(226,158,30,.09);stroke:#e0a84a}
+    .bar{fill:#e0a84a}
+    .trk{stroke:#3d3830}
+    .node{fill:#141210;stroke:#5a544a}
+    .dot{fill:#ece7df}
+  }
+@keyframes run{0%{transform:translateX(0);opacity:0}3.12%{opacity:1}3.75%,10.63%{transform:translateX(0.0px)}17.50%,24.38%{transform:translateX(194.0px)}31.25%,38.12%{transform:translateX(388.0px)}45.00%,51.88%{transform:translateX(582.0px)}58.75%,65.62%{transform:translateX(776.0px)}72.50%,79.38%{transform:translateX(970.0px)}90.62%{opacity:1;transform:translateX(970.0px)}94.38%,100%{opacity:0;transform:translateX(970.0px)}}.dotg{animation:run 8s ease-in-out infinite}@keyframes lit0{0%,3.74%{opacity:0}5.75%,92.38%{opacity:1}94.38%,100%{opacity:0}}.lit0{animation:lit0 8s ease-out infinite}@keyframes lit1{0%,17.49%{opacity:0}19.50%,92.38%{opacity:1}94.38%,100%{opacity:0}}.lit1{animation:lit1 8s ease-out infinite}@keyframes lit2{0%,31.24%{opacity:0}33.25%,92.38%{opacity:1}94.38%,100%{opacity:0}}.lit2{animation:lit2 8s ease-out infinite}@keyframes lit3{0%,44.99%{opacity:0}47.00%,92.38%{opacity:1}94.38%,100%{opacity:0}}.lit3{animation:lit3 8s ease-out infinite}@keyframes lit4{0%,58.74%{opacity:0}60.75%,92.38%{opacity:1}94.38%,100%{opacity:0}}.lit4{animation:lit4 8s ease-out infinite}@keyframes lit5{0%,72.49%{opacity:0}74.50%,92.38%{opacity:1}94.38%,100%{opacity:0}}.lit5{animation:lit5 8s ease-out infinite}</style><rect class="bg" x="0.5" y="0.5" width="1199" height="359" rx="14"/><text class="ink3" x="36" y="62" font-size="12" font-weight="600" letter-spacing="1.4">HOW IT WORKS</text><text class="ink serif" x="36" y="88" font-size="21">One document model from file to highlighted page</text><line class="trk" x1="115.0" y1="286" x2="1085.0" y2="286" stroke-width="1"/><rect class="box" x="35.0" y="112" width="160" height="126" rx="8"/><g class="lit0"><rect class="on" x="35.0" y="112" width="160" height="126" rx="8"/><rect class="bar" x="51.0" y="112" width="28" height="2"/></g><text class="ink3" x="51.0" y="142" font-size="11" font-weight="600" letter-spacing="1">01</text><text class="ink serif" x="51.0" y="172" font-size="20">Input</text><text class="ink2" x="51.0" y="200" font-size="12.5">PDF, arXiv link,</text><text class="ink2" x="51.0" y="218" font-size="12.5">image or web page</text><line class="trk" x1="115.0" y1="238" x2="115.0" y2="280" stroke-width="1" stroke-dasharray="2 4"/><circle class="node" cx="115.0" cy="286" r="5"/><rect class="box" x="229.0" y="112" width="160" height="126" rx="8"/><g class="lit1"><rect class="on" x="229.0" y="112" width="160" height="126" rx="8"/><rect class="bar" x="245.0" y="112" width="28" height="2"/></g><text class="ink3" x="245.0" y="142" font-size="11" font-weight="600" letter-spacing="1">02</text><text class="ink serif" x="245.0" y="172" font-size="20">Parse</text><text class="ink2" x="245.0" y="200" font-size="12.5">PyMuPDF words,</text><text class="ink2" x="245.0" y="218" font-size="12.5">RapidOCR for images</text><line class="trk" x1="309.0" y1="238" x2="309.0" y2="280" stroke-width="1" stroke-dasharray="2 4"/><circle class="node" cx="309.0" cy="286" r="5"/><rect class="box" x="423.0" y="112" width="160" height="126" rx="8"/><g class="lit2"><rect class="on" x="423.0" y="112" width="160" height="126" rx="8"/><rect class="bar" x="439.0" y="112" width="28" height="2"/></g><text class="ink3" x="439.0" y="142" font-size="11" font-weight="600" letter-spacing="1">03</text><text class="ink serif" x="439.0" y="172" font-size="20">Signals</text><text class="ink2" x="439.0" y="200" font-size="12.5">equations, new terms,</text><text class="ink2" x="439.0" y="218" font-size="12.5">citations per section</text><line class="trk" x1="503.0" y1="238" x2="503.0" y2="280" stroke-width="1" stroke-dasharray="2 4"/><circle class="node" cx="503.0" cy="286" r="5"/><rect class="box" x="617.0" y="112" width="160" height="126" rx="8"/><g class="lit3"><rect class="on" x="617.0" y="112" width="160" height="126" rx="8"/><rect class="bar" x="633.0" y="112" width="28" height="2"/></g><text class="ink3" x="633.0" y="142" font-size="11" font-weight="600" letter-spacing="1">04</text><text class="ink serif" x="633.0" y="172" font-size="20">LLM passes</text><text class="ink2" x="633.0" y="200" font-size="12.5">claims, then each</text><text class="ink2" x="633.0" y="218" font-size="12.5">section, then the plan</text><line class="trk" x1="697.0" y1="238" x2="697.0" y2="280" stroke-width="1" stroke-dasharray="2 4"/><circle class="node" cx="697.0" cy="286" r="5"/><rect class="box" x="811.0" y="112" width="160" height="126" rx="8"/><g class="lit4"><rect class="on" x="811.0" y="112" width="160" height="126" rx="8"/><rect class="bar" x="827.0" y="112" width="28" height="2"/></g><text class="ink3" x="827.0" y="142" font-size="11" font-weight="600" letter-spacing="1">05</text><text class="ink serif" x="827.0" y="172" font-size="20">Spans</text><text class="ink2" x="827.0" y="200" font-size="12.5">quotes matched back</text><text class="ink2" x="827.0" y="218" font-size="12.5">to the exact words</text><line class="trk" x1="891.0" y1="238" x2="891.0" y2="280" stroke-width="1" stroke-dasharray="2 4"/><circle class="node" cx="891.0" cy="286" r="5"/><rect class="box" x="1005.0" y="112" width="160" height="126" rx="8"/><g class="lit5"><rect class="on" x="1005.0" y="112" width="160" height="126" rx="8"/><rect class="bar" x="1021.0" y="112" width="28" height="2"/></g><text class="ink3" x="1021.0" y="142" font-size="11" font-weight="600" letter-spacing="1">06</text><text class="ink serif" x="1021.0" y="172" font-size="20">Reader</text><text class="ink2" x="1021.0" y="200" font-size="12.5">highlights, notes,</text><text class="ink2" x="1021.0" y="218" font-size="12.5">reading plan</text><line class="trk" x1="1085.0" y1="238" x2="1085.0" y2="280" stroke-width="1" stroke-dasharray="2 4"/><circle class="node" cx="1085.0" cy="286" r="5"/><g class="dotg"><circle class="dot" cx="115.0" cy="286" r="6"/></g><text class="ink3" x="36" y="334" font-size="12.5">Each quote the model gives back is matched to the exact words on the page, so every highlight sits on real text.</text></svg>

@@ -6,6 +6,11 @@
 Replies are cached in .eval_cache/ keyed by the exact prompt, so re-running with unchanged prompts
 costs nothing and post-processing changes (spans, dedup) can be re-scored offline.
 Writes .eval_cache/results/<label>.json and prints the metrics.
+
+    .venv/bin/python tools/eval_highlights.py --rescore baseline
+
+re-runs quote matching and highlight selection with the current code on the model answers stored in
+an earlier result, with no LLM calls, and writes .eval_cache/results/<label>-rescored.json.
 """
 from __future__ import annotations
 
@@ -24,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 from pipeline import analyze  # noqa: E402
 from pipeline.llm import BaseLLM, LLMError, extract_json, get_llm  # noqa: E402
 from pipeline.parse import parse_pdf  # noqa: E402
-from pipeline.spans import norm  # noqa: E402
+from pipeline.spans import SpanIndex, norm  # noqa: E402
 
 CACHE = ROOT / ".eval_cache"
 STOP = set("a an the of to in on for and or is are be by with as that this it its we our from at which can".split())
@@ -106,16 +111,31 @@ def metrics(result: dict, n_tokens: int, body_tokens: int) -> dict:
 
 async def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--label", required=True)
+    ap.add_argument("--label")
+    ap.add_argument("--rescore", metavar="LABEL", help="re-score a saved result with the current selection code")
     ap.add_argument("--pdf", default=str(ROOT / "samples" / "attention.pdf"))
     ap.add_argument("--offline", action="store_true", help="never call the provider; fail on cache miss")
     args = ap.parse_args()
+    if not (args.label or args.rescore):
+        ap.error("give --label or --rescore")
     doc = parse_pdf(Path(args.pdf).read_bytes())
+    body = sum(s.end - s.start for s in doc.sections if s.kind == "body")
+    if args.rescore:
+        saved = json.loads((CACHE / "results" / f"{args.rescore}.json").read_text())["result"]
+        analyses = {s["id"]: s["analysis"] for s in saved["sections"] if s.get("analysis")}
+        hs, unmatched, n = analyze._highlights(doc, SpanIndex(doc), saved["claims"], analyses)
+        res = {"highlights": hs, "stats": {"candidates": n, "unmatched_quotes": len(unmatched)},
+               "errors": saved.get("errors", [])}
+        m = metrics(res, len(doc.tokens), body)
+        models = json.loads((CACHE / "results" / f"{args.rescore}.json").read_text())["metrics"].get("llm_cache", {}).get("models")
+        m["source"] = f"model answers from {args.rescore!r} ({', '.join(models or [saved.get('model', '?')])}), current selection code"
+        (CACHE / "results" / f"{args.rescore}-rescored.json").write_text(json.dumps({"metrics": m}, indent=1))
+        print(json.dumps(m, indent=1))
+        return
     inner = None if args.offline else get_llm()
     llm = CachedLLM(inner, args.offline)
     analyze.CONCURRENCY = 1  # one request in flight: cheap keys 402 on parallel reservations
     result = await analyze.run(doc, llm)
-    body = sum(s.end - s.start for s in doc.sections if s.kind == "body")
     m = metrics(result, len(doc.tokens), body)
     m["llm_cache"] = {"hits": llm.hits, "misses": llm.misses, "models": sorted(llm.models)}
     out = CACHE / "results"
