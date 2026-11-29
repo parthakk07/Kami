@@ -1,227 +1,310 @@
-# Kami
+<!--
+Kami is an open-source AI reading assistant for research papers and long articles. It takes a PDF, an
+arXiv or OpenReview link, a photo or screenshot of a page, or a blog post URL, and shows the text itself
+with the key claims, important sentences, complex arguments (restated in plain English) and definitions
+highlighted, plus a study / read / skim / skip reading plan with a difficulty for every section. It is a
+self-hosted FastAPI app that works with OpenAI, Anthropic, Gemini, xAI, Groq, OpenRouter, Ollama or any
+OpenAI-compatible LLM, and runs offline in a demo mode with no API key. Keywords: paper highlighter,
+research paper summarizer, arXiv reader, PDF annotation, academic reading tool, LLM study aid.
+-->
 
-Kami is a reading aid for research papers and long articles. Give it a paper or a blog post and you get
-the same text back with the parts that matter marked: the paper's main claims, the sentences its argument
-leans on, the dense passages (with a plain-language restatement), and the definitions of new terms. Every
-section also gets a label (study, read, skim or skip) and a difficulty, so you know where to spend time
-before you start.
-
-It runs locally as a small FastAPI app. The analysis uses whichever LLM provider you configure, and it
-still works end to end with no key through a built-in offline demo analyzer.
-
-![The reader: highlights drawn on the paper, a note on hover, and the reading plan on the right](docs/screenshots/reader.png)
-
-<p>
-  <img src="docs/screenshots/home.png" alt="Home page" width="62%">
-  <img src="docs/screenshots/mobile.png" alt="The reader on a phone, with a note open as a bottom sheet" width="30%">
+<p align="center">
+  <img src="assets/readme/hero.svg" width="100%" alt="Animated banner: on the left the Kami wordmark and the line 'Read papers like someone already highlighted them.' On the right a paper page fills with grey text lines, then an amber highlight sweeps across a key claim, a yellow one across an important sentence, a violet one across a complex argument while a note card fades in with a plain-English restatement, and a teal one across a definition. Finally STUDY, READ, SKIM and SKIP labels stamp into the margin beside each section.">
 </p>
 
-## What you can give it
+<h1 align="center">Kami</h1>
 
-- A PDF link, an arXiv link (`/abs/`, `/pdf/`, `/html/`, or a bare id such as `1706.03762`), or an
-  OpenReview forum link. The PDF is always fetched.
-- A blog post or article URL. The main text is extracted and shown in a clean reading column.
-- An uploaded PDF, a photo or screenshot of a page (OCR), or a saved `.html` file. Drag and drop, use
-  "choose a file", or paste an image.
+<p align="center"><b>Give it a paper or an article. Get the same text back with the parts that matter already marked.</b></p>
 
-## Highlight key
+<p align="center">
+  <a href="#see-it-in-action">Demo</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#highlight-colour-key">Highlights</a> ·
+  <a href="#providers">Providers</a> ·
+  <a href="#faq">FAQ</a>
+</p>
 
-| Color | Type | What it marks | Note shown on hover or tap |
-| --- | --- | --- | --- |
-| Amber, underlined | Key claim | The 3 to 5 contributions or results the paper argues for | The claim in plain English, and what kind of evidence backs it |
-| Yellow | Important | The one sentence that carries a section's central idea, design decision or result | Why it matters |
-| Violet, underlined | Complex | A sentence a student is likely to misread: dense reasoning, a non-obvious "why", or a formula sentence | What it means, in simpler words |
-| Teal, underlined | Definition | The sentence where a new term is introduced | A short definition |
-| Labels by headings | Study / Read / Skim / Skip | The reading plan bucket and difficulty (1 to 5) for each section | Why it is in that bucket, and its prerequisites |
+<p align="center">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-backend-009688">
+  <img alt="Tests: 36 passing" src="https://img.shields.io/badge/tests-36%20passing-3c6a4e">
+  <img alt="Works offline in demo mode" src="https://img.shields.io/badge/works%20offline-demo%20mode-8b867c">
+</p>
 
-The legend chips above the reader turn each type on or off. Click a highlight to pin its note; on a phone
-a tapped note opens as a bottom sheet. The side panel (a drawer under 1100px) holds the reading plan, the
-list of main claims (click one to jump to it) and the prerequisites to learn first. Download exports the
-paper as a PDF with the highlights burned in, or the notes as Markdown or plain text. Dark and light
-themes follow the system setting and can be switched in the top bar.
+**Kami is a local web app that reads a research paper or a long article with an LLM and draws highlights
+on the original text, so you can see the claims, the hard parts and the new terms before you read a line.**
 
-Kami aims to mark little. Each section gets a highlight budget scaled to its length (1 to 4 items), no
-more than 40% of a section is ever highlighted, and overlapping or repeated points are removed, so the
-marks stay meaningful.
+- **Highlights on the real page.** PDFs are shown as page images with the marks drawn on the exact words;
+  web articles are shown as clean text with the marks inline.
+- **Notes in plain English.** Hover or tap a highlight to see why it matters, what a dense sentence means,
+  or what a new term is.
+- **A reading plan.** Every section gets a STUDY, READ, SKIM or SKIP label and a difficulty from 1 to 5,
+  with prerequisites and self-check questions in the side panel.
+- **Few, precise marks.** Each section has a highlight budget based on its length, and overlapping or
+  repeated points are removed, so about a quarter of a paper ends up marked, not half.
+- **Your choice of model.** Six hosted providers, Ollama or any OpenAI-compatible server, or no key at all
+  with the offline demo analyzer. Results are cached on disk, so reopening a paper is free.
+
+## See it in action
+
+<p align="center">
+  <img src="assets/readme/demo.gif" width="100%" alt="Demo: the arXiv link 1706.03762 is pasted on the home page and submitted, the loading screen steps through the pipeline stages, the paper opens with highlights, a violet highlight is hovered to show its plain-English note, and a section in the reading plan is opened to show its prerequisites.">
+</p>
+
+<table>
+  <tr>
+    <td width="68%"><img src="docs/screenshots/reader.png" alt="The reader on a laptop: highlighted paper page, a hover note on a complex argument, and the reading plan panel"></td>
+    <td width="32%"><img src="docs/screenshots/mobile.png" alt="The reader on a phone, with a tapped note open as a bottom sheet"></td>
+  </tr>
+  <tr>
+    <td align="center">Reader with a hover note and the reading plan</td>
+    <td align="center">On a phone, a tapped note opens as a sheet</td>
+  </tr>
+</table>
+
+The demo GIF is recorded from the running app on a cached result (`tests/record_demo.py`); it makes no
+LLM calls.
+
+## Highlight colour key
+
+| Colour | Meaning | Note shown on hover or tap |
+| --- | --- | --- |
+| Amber, underlined | **Key claim**: one of the 3 to 5 contributions or results the paper argues for | The claim in plain English, and what kind of evidence backs it |
+| Yellow | **Important**: the sentence that carries a section's central idea, design decision or result | Why it matters |
+| Violet, underlined | **Complex argument**: dense reasoning, a non-obvious "why", or a sentence built around a formula | What it means, in simpler words |
+| Teal, underlined | **Definition**: the sentence where a new term is introduced | A short definition |
+| Label by each heading | **STUDY / READ / SKIM / SKIP** and a difficulty D1 to D5 | Why the section is in that bucket, and what to know first |
+
+The legend chips above the reader turn each type on or off. Click a highlight to pin its note. Download
+exports the paper as a PDF with the highlights on the page, or the notes as Markdown or plain text. The
+app has a light and a dark theme.
+
+## Install
+
+Python 3.12 and no system packages (OCR uses RapidOCR, which ships in the pip package).
+
+```bash
+git clone https://github.com/parthakk07/Kami.git && cd Kami
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env && ./run.sh 8770        # open http://127.0.0.1:8770
+```
+
+`run.sh` loads `.env` and defaults to port 8765 when no port is given. With an empty `.env` the app runs
+the offline demo analyzer; add one provider key for real analysis. `.env` is git-ignored.
+
+### Providers
+
+Set one key. The provider is picked from the first key found, or forced with `LLM_PROVIDER`. `LLM_MODEL`
+overrides the default model.
+
+<details>
+<summary><b>OpenAI</b> (default model gpt-4.1-mini)</summary>
+
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+```
+</details>
+
+<details>
+<summary><b>Anthropic</b> (default model claude-haiku-4-5)</summary>
+
+```env
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=sk-ant-...
+```
+</details>
+
+<details>
+<summary><b>Google Gemini</b> (default model gemini-2.5-flash)</summary>
+
+```env
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=...
+```
+</details>
+
+<details>
+<summary><b>xAI</b> (default model grok-3-mini)</summary>
+
+```env
+LLM_PROVIDER=xai
+XAI_API_KEY=...
+```
+</details>
+
+<details>
+<summary><b>Groq</b> (default model llama-3.3-70b-versatile)</summary>
+
+```env
+LLM_PROVIDER=groq
+GROQ_API_KEY=...
+```
+</details>
+
+<details>
+<summary><b>OpenRouter</b> (default model google/gemini-2.5-flash, with fallbacks)</summary>
+
+```env
+LLM_PROVIDER=openrouter
+OPENROUTER_API_KEY=sk-or-...
+# optional extra models to try, in order
+LLM_MODELS=google/gemini-2.5-flash,openai/gpt-4o-mini
+```
+
+If a model is out of credits, rate limited, or returns an empty or cut-off reply, Kami moves to the next
+one: `LLM_MODELS`, then a built-in list of cheap models, then free models. A key that has never bought
+credits goes straight to the free models, which OpenRouter limits to a small number of requests per day.
+</details>
+
+<details>
+<summary><b>Ollama or any OpenAI-compatible server</b></summary>
+
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=ollama
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=qwen2.5:7b
+```
+
+`LLM_BASE_URL` works the same way for vLLM, LM Studio or any server that speaks the OpenAI chat API.
+</details>
+
+<details>
+<summary><b>No key: offline demo mode</b></summary>
+
+With no key (or `LLM_PROVIDER=mock`) the built-in analyzer picks real sentences by keyword and
+math-density heuristics. Highlights render correctly but the notes are placeholders, and the app shows a
+banner saying so.
+</details>
+
+`LLM_MAX_TOKENS` caps each reply: 1024 by default for paid models, 6000 for free models, which are often
+reasoning models that need room. `GET /api/config` reports the active provider, never the key.
 
 ## How it works
 
-```
- link / PDF / image / web page
-            |
-   app.py   fetch: arXiv and OpenReview links become PDF links, pages that declare a PDF get it
-            |
-   parse.py      PDFs: PyMuPDF words with exact boxes      article.py   web pages: trafilatura
-   (or OCR)      images: RapidOCR boxes                                  (readability as fallback)
-            \    heading detection -> sections            /  headings -> sections
-             +------------------ one document model -----+
-            |    words, tokens, sections
-   signals.py    per-section stats: equation lines, new terms, citations, length
-            |
-   analyze.py    LLM 1  main claims, from abstract, intro and conclusion
-                 LLM 2  one call per section: key points, complex arguments, definitions,
-                        difficulty, prerequisites, self-check questions (within the section budget)
-                 LLM 3  reading plan: every section bucketed study / read / skim / skip
-            |
-   spans.py      each quote is matched back to the exact words in the document
-                 (exact, separator-free, ellipsis pieces, anchored, then fuzzy)
-            |
-   analyze.py    selection: trim or drop overlaps, drop near-duplicates, cap each section,
-                 check that definitions contain their term, reject loose matches
-            |
-   JSON  ->  static/   pages as images with rectangles on top, or article text with <mark> spans
-```
+<p align="center">
+  <img src="assets/readme/how-it-works.svg" width="100%" alt="Pipeline diagram: a dot travels through six stages, lighting each one in turn: input, parse with PyMuPDF or OCR, signals, LLM passes for claims, sections and the plan, span matching, and the reader.">
+</p>
 
-Every LLM answer is validated with Pydantic (`pipeline/schemas.py`). A malformed answer is retried once
-with the validation error attached. If a section still fails, it is reported in a banner and the rest of
-the paper carries on. If the reading-plan call fails, sections are bucketed from their own analysis
-(claims backed, difficulty) and the panel says so.
+1. **Input.** A PDF, an arXiv or OpenReview link (rewritten to its PDF), an image, or a web page.
+2. **Parse.** PyMuPDF gives every word with its exact box; images go through RapidOCR. Web pages are
+   extracted with trafilatura (readability-lxml as a fallback). Headings become sections.
+3. **Signals.** Cheap counts per section: equation lines, newly defined terms, citations, length.
+4. **LLM passes.** One call finds the main claims from the abstract, introduction and conclusion. One
+   call per section returns key points, complex arguments with a plain restatement, definitions,
+   difficulty, prerequisites and self-check questions, within that section's highlight budget. A last
+   call builds the reading plan. Every answer is validated and retried once if malformed.
+5. **Spans.** Each quote is matched back to the exact words: exact match, then ignoring spaces and
+   hyphens, then ellipsis pieces, then anchored and fuzzy match. Overlaps are trimmed, repeats dropped,
+   no section is more than 40% highlighted, and definitions must contain their term.
+6. **Reader.** Page images with rectangles drawn on top, or article text with `<mark>` spans, plus the
+   reading plan panel.
 
-Results are cached on disk per document (file hash, or extracted article text for web pages) and per
-provider and model under `data/<id>/`, so reopening a paper is instant and costs nothing. The home page
-lists recent documents from this cache.
+A typical paper takes 20 to 30 LLM calls, 4 at a time. Results are cached under `data/` per document
+and per provider and model.
 
-## Setup
+## Quality
 
-```bash
-cd paper-highlighter
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp .env.example .env     # then add one provider key, see below
-./run.sh 8770            # http://127.0.0.1:8770  (default port 8765)
-```
+Measured on the bundled paper *Attention Is All You Need* with `tools/eval_highlights.py`. All three
+columns score the same cached model answers (a free OpenRouter model), so the only thing that changes is
+Kami's code.
 
-No system packages are needed. OCR uses RapidOCR, whose ONNX models ship in the pip package. The fonts
-(Newsreader, IBM Plex Sans and Mono, all SIL OFL) are bundled in `static/fonts`, so nothing loads from a
-CDN.
+| Metric | Original prompts and selection | Original answers, current selection | Current prompts and selection |
+| --- | --- | --- | --- |
+| Highlights | 99 | 75 | 44 |
+| Share of body text highlighted | 51% | 38% | 24% |
+| Highlights per 1,000 words | 22.6 | 17.1 | 10.0 |
+| Quotes matched to the text | 100% | 100% | 100% |
+| Spans longer than 45 words | 1 | 0 | 0 |
+| Definitions that contain their term | 9 of 10 | 4 of 4 | 3 of 3 |
 
-## Providers and `.env`
-
-`run.sh` loads `.env`. Set one key; the provider is picked from the first key found, or forced with
-`LLM_PROVIDER`. `.env` is git-ignored; only `.env.example` is committed.
-
-| LLM_PROVIDER | Key variable | Default model (override with `LLM_MODEL`) |
-| --- | --- | --- |
-| openai | OPENAI_API_KEY | gpt-4.1-mini |
-| anthropic | ANTHROPIC_API_KEY | claude-haiku-4-5 |
-| gemini | GEMINI_API_KEY | gemini-2.5-flash |
-| xai | XAI_API_KEY | grok-3-mini |
-| groq | GROQ_API_KEY | llama-3.3-70b-versatile |
-| openrouter | OPENROUTER_API_KEY | google/gemini-2.5-flash |
-| mock | none | offline heuristic demo |
-
-Other settings:
-
-- `LLM_BASE_URL` points any OpenAI-compatible provider at another server, for example a local Ollama
-  (`LLM_PROVIDER=openai`, `OPENAI_API_KEY=ollama`, `LLM_BASE_URL=http://localhost:11434/v1`,
-  `LLM_MODEL=qwen2.5:7b`).
-- `LLM_MAX_TOKENS` caps each reply. The default is 1024 for paid models (OpenRouter reserves credit
-  against it) and 6000 for free models, which are often reasoning models that need room to think.
-- On OpenRouter, a model that is out of credits, rate limited or returns an empty or cut-off reply is
-  skipped for the next one: `LLM_MODELS` (comma-separated), then a built-in list of cheap models, then
-  free models. A key that has never bought credits skips straight to the free models. Free models are
-  limited to about 50 requests a day per key, which is roughly two papers.
-- Provider errors are shown as one plain sentence (rate limit, no credits, rejected key) rather than the
-  raw response.
-
-With no key the app runs the offline demo analyzer (`pipeline/mock_llm.py`). It picks real sentences by
-keyword and math-density heuristics, so highlights render correctly, but the notes are placeholders and
-the UI says so. `GET /api/config` reports the active provider, never the key.
-
-A typical paper takes 20 to 30 LLM calls (1 for claims, 1 per section, 1 for the plan), 4 at a time.
-
-## Running and tests
-
-```bash
-./run.sh 8770                                   # start the server
-.venv/bin/pytest -q                             # 36 tests, no network and no API key needed
-.venv/bin/python tests/screenshot.py            # UI check with the server running (see below)
-```
-
-The pytest suite covers PDF and image parsing (including OCR headings), quote matching, highlight
-selection (overlap, duplicates, density cap, definition checks), the pipeline with the mock analyzer,
-retries and provider fallback, web article extraction and paywall rejection, link rewriting, and the HTTP
-API end to end.
-
-`tests/screenshot.py` drives a headless Chrome (system Chrome, or run
-`.venv/bin/python -m playwright install chromium` once) through the home page, the reader, a hover note,
-dark mode, an article, the loading and error states, and a 390px phone layout with the drawer. It only
-opens documents already in the cache, so it makes no LLM calls. It fails on page errors or if the legend
-controls overlap. Images go to `.shots/`.
-
-### Measuring highlight quality
-
-`tools/eval_highlights.py` runs the full pipeline on a paper and prints metrics: highlight count by type,
-quote match rate, spans dropped in selection, overlapping and near-duplicate pairs, share of the body
-highlighted, and failed sections. Every LLM reply is cached in `.eval_cache/` keyed by the exact prompt,
-so re-running costs nothing unless a prompt changes, and `--offline` never calls the provider.
+To reproduce (every LLM reply is cached in `.eval_cache/`, keyed by the exact prompt):
 
 ```bash
 set -a; . ./.env; set +a
-.venv/bin/python tools/eval_highlights.py --label after            # samples/attention.pdf by default
-.venv/bin/python tools/eval_highlights.py --label after --offline  # replay from the cache only
-```
-
-On the bundled Attention paper, with the same free model before and after the current prompts and
-selection rules:
-
-| Metric | Before | After |
-| --- | --- | --- |
-| Highlights | 99 | 44 |
-| Share of body text highlighted | 51% | 24% |
-| Highlights per 1,000 words | 22.6 | 10.0 |
-| Quote match rate | 100% | 100% |
-| Matched quotes dropped as overlaps | 19 | 0 |
-| Spans longer than 45 words | 1 | 0 |
-
-## API
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | /api/analyze | form field `url` (PDF, arXiv or web page) or `file` (PDF, image, .html); `force=true` ignores the cache. Returns `{doc_id, kind}` |
-| POST | /api/sample/attention | analyze the bundled sample paper |
-| GET | /api/recent | recently analyzed documents from the cache |
-| GET | /api/status/{doc_id} | `{status: running / done / error, stage, progress}` |
-| GET | /api/doc/{doc_id} | the full analysis JSON |
-| GET | /api/doc/{doc_id}/page/{n}.png | a rendered page image (PDF and image input) |
-| GET | /api/doc/{doc_id}/export?fmt=pdf\|md\|txt | highlighted PDF, or the notes as Markdown or text |
-| GET | /api/config | active provider and which key names are present |
-
-The page also accepts `/?url=<link>` to start right away and `/?doc=<doc_id>` to reopen a result.
-
-## Project layout
-
-```
-app.py                 FastAPI app: input handling, jobs, cache, page rendering, export, static files
-pipeline/parse.py      PDF and image parsing into words, tokens and sections
-pipeline/article.py    web article extraction into the same document model
-pipeline/signals.py    per-section signals
-pipeline/analyze.py    the pipeline, section budgets and highlight selection
-pipeline/spans.py      quote to word range to page rectangle matching
-pipeline/llm.py        provider clients, OpenRouter fallback, readable errors
-pipeline/mock_llm.py   offline analyzer used when no key is set
-pipeline/schemas.py    Pydantic models for every LLM answer
-pipeline/export.py     highlighted PDF, Markdown and text export
-prompts/               claims, section and plan prompts
-static/                index.html, app.js, style.css, fonts
-samples/attention.pdf  the paper behind the home page example
-tests/                 pytest suite, fixtures, screenshot script
-tools/                 highlight quality evaluation
-docs/screenshots/      images used in this README
+.venv/bin/python tools/eval_highlights.py --label run1            # full pipeline, calls the model once
+.venv/bin/python tools/eval_highlights.py --label run1 --offline  # replay from the cache only
+.venv/bin/python tools/eval_highlights.py --rescore run1          # current selection code, no calls
 ```
 
 ## Limitations
 
-- Scanned PDFs with no text layer are rejected; upload page images instead. OCR reads one image at a
-  time.
+- OCR runs on images only. A scanned PDF with no text layer yields little or no text; upload the pages as
+  images instead, one image at a time.
 - Heading detection relies on bold or larger numbered headings. Unusual layouts can come out as fewer,
-  larger sections; the analysis still works, the plan is just coarser.
-- Footnotes and page footers are left out of the analysis on purpose. Text inside figures and most math
-  is not highlighted; equations only count as a signal.
-- On PDFs the highlights are drawn over page images, so text in the reader is not selectable (article
-  text is).
-- Highlight quality depends on the model. Small free models follow the quote rules less reliably; quotes
-  that cannot be matched to the text are dropped rather than guessed.
-- Some sites refuse automated requests (Medium, Cloudflare challenges, hard paywalls), and pages built
+  larger sections.
+- Footnotes and page footers are skipped on purpose. Text inside figures and most math is not
+  highlighted; equations only count as a signal.
+- On PDFs the highlights sit over page images, so text in the reader is not selectable (article text is).
+- Quality depends on the model. Small free models follow the quote rules less reliably; quotes that cannot
+  be matched are dropped, not guessed.
+- Some sites block automated requests (Medium, Cloudflare challenges, hard paywalls), and pages built
   entirely with JavaScript have no text to extract. Save the page as PDF and upload it.
 - Jobs live in memory. If the server restarts mid-analysis, submit again; finished results stay cached.
+
+## FAQ
+
+<details>
+<summary><b>Does my paper leave my machine?</b></summary>
+
+The app runs locally. The text of each section is sent to the LLM provider you configure. With Ollama or
+another local server, or in demo mode, nothing leaves your machine except fetching the link you paste.
+</details>
+
+<details>
+<summary><b>How much does a paper cost?</b></summary>
+
+About 20 to 30 LLM calls: one for the claims, one per section and one for the plan. With a small model
+such as gemini-2.5-flash or gpt-4.1-mini that is usually a few cents. Reopening a paper reads the cache
+and costs nothing.
+</details>
+
+<details>
+<summary><b>Can I use it without an API key?</b></summary>
+
+Yes. The demo analyzer runs offline and shows how the reader works, but its notes are placeholders. For
+real notes, use a free or local model through OpenRouter or Ollama.
+</details>
+
+<details>
+<summary><b>Why are some sentences I care about not highlighted?</b></summary>
+
+Kami marks little on purpose: each section gets 1 to 4 highlights depending on its length, and at most 40%
+of a section is marked. The full section analysis, prerequisites and self-check questions are in the
+reading plan panel.
+</details>
+
+<details>
+<summary><b>Does it work on blog posts and photos of pages?</b></summary>
+
+Yes. Web articles are extracted into a clean reading column with the same highlights. A photo or
+screenshot of a page goes through OCR. You can drag and drop a file or paste an image anywhere on the home
+page.
+</details>
+
+<details>
+<summary><b>Can I export the highlights?</b></summary>
+
+Yes. Download gives a PDF of the paper with the highlights on the page, or the notes as Markdown or plain
+text.
+</details>
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening a pull request:
+
+```bash
+.venv/bin/pytest -q                        # no network or API key needed
+.venv/bin/python tests/screenshot.py       # with the server running; cached documents only
+```
+
+If you change a prompt or the highlight selection, include `tools/eval_highlights.py` numbers from before
+and after. Keep the interface plain: thin lines, no heavy animation, no emojis.
+
+## License
+
+No license file has been added yet, so the default applies: the code is public to read, but all rights
+are reserved by the author until a license is chosen. The bundled Newsreader and IBM Plex fonts are under
+the SIL Open Font License (`static/fonts/LICENSE.txt`).
