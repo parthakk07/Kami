@@ -323,13 +323,14 @@ body.off-badge .article .sh.study { box-shadow: none; }
 body.dragging:not(.view-home) .drop-overlay { display: grid; }
 
 /* ---------- narrow screens ---------- */
+/* the centered zoom needs room: with the panel docked the legend is too short below ~1320px */
+@media (max-width: 1320px) { .zoom { position: static; transform: none; margin-left: 8px; } }
 @media (max-width: 1100px) {
   .reader-view { grid-template-columns: minmax(0, 1fr); }
   .panel { position: fixed; z-index: 50; top: 0; right: 0; width: min(var(--panel-w), 92vw); height: 100vh; transform: translateX(100%); transition: transform .2s ease; box-shadow: -12px 0 32px rgba(31, 29, 26, 0.08); }
   body.panel-open .panel { transform: none; }
   body.panel-open .scrim { display: block; position: fixed; inset: 0; z-index: 45; background: var(--scrim); }
   .close { display: block; }
-  .zoom { position: static; transform: none; margin-left: 8px; }
   .pageno { right: 8px; bottom: -20px; }
 }
 @media (min-width: 1101px) { #panelToggle { display: none; } }

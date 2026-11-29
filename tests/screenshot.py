@@ -49,6 +49,15 @@ def main():
     problems = []
     with sync_playwright() as p:
         b = launch(p)
+        # legend overlap is also checked at 1200 (panel docked, legend at its shortest)
+        pg = b.new_page(viewport={"width": 1200, "height": 800})
+        pg.goto(f"{BASE}/?doc={pdf}")
+        pg.wait_for_selector(".page .hl", timeout=30000)
+        boxes = pg.evaluate("""() => [...document.querySelectorAll('.legend .chip, .legend .zoom, .legend .dl')]
+            .map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right]; })""")
+        if any(min(r1, r2) - max(l1, l2) > 1 for i, (l1, r1) in enumerate(boxes) for l2, r2 in boxes[i + 1:]):
+            problems.append("legend controls overlap at 1200px")
+        pg.close()
         for width, height, sfx in ((1440, 900, ""), (390, 844, "-narrow")):
             pg = b.new_page(viewport={"width": width, "height": height}, device_scale_factor=2 if sfx else 1)
             errors = []
